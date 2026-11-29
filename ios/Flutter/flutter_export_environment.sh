@@ -1,8 +1,8 @@
 #!/bin/sh
 # This is a generated file; do not edit or check into version control.
-export "FLUTTER_ROOT=/home/mohamedali/.local/share/flutter"
-export "FLUTTER_APPLICATION_PATH=/home/mohamedali/Code/Projects/AndroidStudioProjects/trackly"
-export "FLUTTER_FRAMEWORK_SWIFT_PACKAGE_PATH=/home/mohamedali/Code/Projects/AndroidStudioProjects/trackly/ios/Flutter/ephemeral/Packages/.packages/FlutterFramework"
+export "FLUTTER_ROOT=/home/amr/Android/flutter"
+export "FLUTTER_APPLICATION_PATH=/home/amr/Desktop/programming/Projects/Trackly"
+export "FLUTTER_FRAMEWORK_SWIFT_PACKAGE_PATH=/home/amr/Desktop/programming/Projects/Trackly/ios/Flutter/ephemeral/Packages/.packages/FlutterFramework"
 export "COCOAPODS_PARALLEL_CODE_SIGN=true"
 export "FLUTTER_TARGET=lib/main.dart"
 export "FLUTTER_BUILD_DIR=build"
