@@ -36,7 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    Navigator.pushReplacementNamed(context, '/dashboard');
+    Navigator.pushReplacementNamed(context, '/statistics');
   }
 
   @override
@@ -61,7 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       borderRadius: BorderRadius.circular(18),
                       boxShadow: [
                         BoxShadow(
-                          color: _primaryPlum.withOpacity(0.06),
+                          color: _primaryPlum.withValues(alpha: 0.06),
                           blurRadius: 16,
                           offset: const Offset(0, 6),
                         ),
@@ -70,7 +70,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Image.asset(
                       'assets/icons/trackly_logo.png',
                       fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Icon(
+                      errorBuilder: (_, _, _) => const Icon(
                         Icons.trending_up_rounded,
                         color: _primaryPlum,
                         size: 34,
@@ -112,7 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: _primaryPlum.withOpacity(0.05),
+                          color: _primaryPlum.withValues(alpha: 0.05),
                           blurRadius: 24,
                           offset: const Offset(0, 10),
                         ),
@@ -203,8 +203,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             },
                           ),
                           const SizedBox(height: 20),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          Wrap(
+                            alignment: WrapAlignment.center,
                             children: [
                               const Text(
                                 "Don't have an account? ",
@@ -265,11 +265,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 48),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
                     children: const [
                       Icon(Icons.lock_outline_rounded, size: 15, color: _mutedText),
-                      SizedBox(width: 6),
                       Text(
                         'Secure manual finance tracking',
                         style: TextStyle(
@@ -285,7 +286,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     'End-to-end private • No credentials synced',
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: _mutedText.withOpacity(0.75),
+                      color: _mutedText.withValues(alpha: 0.75),
                     ),
                   ),
                 ],
@@ -304,7 +305,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(
-        color: _mutedText.withOpacity(0.55),
+        color: _mutedText.withValues(alpha: 0.55),
         fontSize: 14,
       ),
       filled: true,

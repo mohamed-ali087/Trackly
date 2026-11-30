@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/sign_up.dart';
-import 'screens/dashboard/dashboard_screen.dart';
-import 'screens/profile/profile_screen.dart';
+import 'screens/analytics/statistics_screen.dart';
 
 void main() {
   runApp(const TracklyApp());
@@ -33,8 +32,7 @@ class TracklyApp extends StatelessWidget {
       routes: {
         '/login': (context) => const LoginScreen(),
         '/signup': (context) => const SignUpScreen(),
-        '/dashboard': (context) => const DashboardScreen(),
-        '/profile': (context) => const ProfileScreen(),
+        '/statistics': (context) => const StatisticsScreen(),
       },
     );
   }

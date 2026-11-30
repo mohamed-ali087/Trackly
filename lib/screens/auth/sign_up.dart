@@ -90,7 +90,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
+    Navigator.pushReplacementNamed(context, '/statistics');
   }
 
   @override
@@ -117,7 +117,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           borderRadius: BorderRadius.circular(10),
                           boxShadow: [
                             BoxShadow(
-                              color: _primaryPlum.withOpacity(0.06),
+                              color: _primaryPlum.withValues(alpha: 0.06),
                               blurRadius: 10,
                               offset: const Offset(0, 4),
                             ),
@@ -126,7 +126,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         child: Image.asset(
                           'assets/icons/trackly_logo.png',
                           fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(
+                          errorBuilder: (_, _, _) => const Icon(
                             Icons.trending_up_rounded,
                             color: _primaryPlum,
                             size: 20,
@@ -170,7 +170,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: _primaryPlum.withOpacity(0.05),
+                          color: _primaryPlum.withValues(alpha: 0.05),
                           blurRadius: 24,
                           offset: const Offset(0, 10),
                         ),
@@ -562,7 +562,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(
-        color: _mutedText.withOpacity(0.55),
+        color: _mutedText.withValues(alpha: 0.55),
         fontSize: 13.5,
       ),
       prefixIcon: prefixIcon,
