@@ -36,13 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'UI ready for ${_usernameController.text.trim()} (Supabase will be wired later)',
-        ),
-      ),
-    );
+    Navigator.pushReplacementNamed(context, '/dashboard');
   }
 
   @override
@@ -209,8 +203,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             },
                           ),
                           const SizedBox(height: 20),
-                          Wrap(
-                            alignment: WrapAlignment.center,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               const Text(
                                 "Don't have an account? ",
@@ -271,12 +265,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 48),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: const [
                       Icon(Icons.lock_outline_rounded, size: 15, color: _mutedText),
+                      SizedBox(width: 6),
                       Text(
                         'Secure manual finance tracking',
                         style: TextStyle(
