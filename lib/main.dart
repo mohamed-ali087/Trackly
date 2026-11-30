@@ -4,6 +4,7 @@ import 'screens/auth/sign_up.dart';
 import 'screens/analytics/statistics_screen.dart';
 import 'screens/transaction/transaction_person.dart';
 import 'screens/transaction/transaction_history.dart';
+import 'screens/transaction/savings.dart';
 
 void main() {
   runApp(const TracklyApp());
@@ -30,7 +31,7 @@ class TracklyApp extends StatelessWidget {
           surface: bgColor,
         ),
       ),
-      initialRoute: '/transaction-history',
+      initialRoute: '/savings',
       routes: {
         '/login': (context) => const LoginScreen(),
         '/signup': (context) => const SignUpScreen(),
@@ -38,6 +39,7 @@ class TracklyApp extends StatelessWidget {
         '/add-transaction-person': (context) =>
         const AddTransactionPersonScreen(),
         '/transaction-history': (context) => const TransactionHistoryScreen(),
+        '/savings': (context) => const SavingsScreen(),
       },
     );
   }
