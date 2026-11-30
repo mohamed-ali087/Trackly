@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/sign_up.dart';
 import 'screens/analytics/statistics_screen.dart';
+import 'screens/transaction/transaction_person.dart';
 
 void main() {
   runApp(const TracklyApp());
@@ -28,11 +29,13 @@ class TracklyApp extends StatelessWidget {
           surface: bgColor,
         ),
       ),
-      initialRoute: '/login',
+      initialRoute: '/add-transaction-person',
       routes: {
         '/login': (context) => const LoginScreen(),
         '/signup': (context) => const SignUpScreen(),
         '/statistics': (context) => const StatisticsScreen(),
+        '/add-transaction-person': (context) =>
+        const AddTransactionPersonScreen(),
       },
     );
   }
