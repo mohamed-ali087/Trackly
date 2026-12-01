@@ -74,6 +74,10 @@ CREATE POLICY "Authenticated add merchants"  ON merchants FOR INSERT TO authenti
 CREATE POLICY "Authenticated read products" ON products  FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Authenticated add products"  ON products  FOR INSERT TO authenticated WITH CHECK (true);
 
+ALTER TABLE brands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE merchants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE products ENABLE ROW LEVEL SECURITY;
+
 -- 5. MAKE USER DASHBOARD VIEWS RESPECT RLS (PostgreSQL 15+ / 17)
 ALTER VIEW vw_user_profiles         SET (security_invoker = true);
 ALTER VIEW vw_spending_by_category  SET (security_invoker = true);

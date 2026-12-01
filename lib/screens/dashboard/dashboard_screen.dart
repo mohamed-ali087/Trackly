@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../models/user_profile.dart';
+import '../../models/transaction_model.dart';
+import '../../services/auth_service.dart';
+import '../../services/database_service.dart';
 
 class DashboardScreen extends StatefulWidget {
   final bool embedInShell;
@@ -13,12 +17,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _hideBalance = false;
   int _selectedNavIndex = 1;
 
+  UserProfile? _userProfile;
+  double _balance = 0.0;
+  double _income = 0.0;
+  double _expense = 0.0;
+  List<TransactionModel> _recentTransactions = [];
+  bool _isLoadingData = true;
+
   static const Color _bgColor = Color(0xFFFCF7F9);
   static const Color _primaryPlum = Color(0xFF4D0A33);
   static const Color _accentPlum = Color(0xFF6B1D4C);
   static const Color _darkText = Color(0xFF331126);
   static const Color _mutedText = Color(0xFF7D6372);
   static const Color _softPink = Color(0xFFF9E6F0);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboardData();
+  }
+
+  Future<void> _loadDashboardData() async {
+    setState(() => _isLoadingData = true);
+    try {
+      final profile = await AuthService.fetchCurrentUserProfile();
+      final summary = await DatabaseService.getSummary();
+      final recent = await DatabaseService.getTransactions(limit: 5);
+
+      if (!mounted) return;
+      setState(() {
+        _userProfile = profile;
+        _balance = summary['balance'] ?? 0.0;
+        _income = summary['income'] ?? 0.0;
+        _expense = summary['expense'] ?? 0.0;
+        _recentTransactions = recent;
+        _isLoadingData = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingData = false);
+    }
+  }
 
   void _onBottomNavTap(int index) {
     if (index == 1) {
@@ -106,11 +145,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
+                                const Text(
                                   'Good morning,',
                                   style: TextStyle(
                                     fontSize: 12.5,
@@ -118,12 +157,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                                SizedBox(height: 2),
+                                const SizedBox(height: 2),
                                 Text(
-                                  'Omar Mansour',
+                                  _userProfile != null
+                                      ? '${_userProfile!.firstName} ${_userProfile!.secondName}'
+                                      : 'Trackly User',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w800,
                                     color: _darkText,
@@ -246,7 +287,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 textBaseline: TextBaseline.alphabetic,
                                 children: [
                                   Text(
-                                    _hideBalance ? '••••••••' : '24,850.00',
+                                    _hideBalance ? '••••••••' : _balance.toStringAsFixed(2),
                                     style: const TextStyle(
                                       fontSize: 32,
                                       fontWeight: FontWeight.w800,

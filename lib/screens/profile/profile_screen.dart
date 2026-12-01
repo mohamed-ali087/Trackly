@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../models/user_profile.dart';
+import '../../services/auth_service.dart';
+import '../../services/database_service.dart';
+
 class ProfileScreen extends StatefulWidget {
   final bool embedInShell;
 
@@ -12,10 +16,34 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   int _categoryPage = 0; // 0 => Page 1 of 2, 1 => Page 2 of 2
 
-  String _name = 'Omar Mansour';
-  String _handle = '@omarmansour';
-  String _email = 'omar@example.com';
-  String _phone = '+20 100 456 7890';
+  String _name = 'Loading...';
+  String _handle = '';
+  String _email = '';
+  String _phone = '';
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final profile = await AuthService.fetchCurrentUserProfile();
+      if (profile != null && mounted) {
+        setState(() {
+          _name = '${profile.firstName} ${profile.secondName}';
+          _handle = '@${profile.username}';
+          _email = profile.email;
+          _phone = profile.phoneNumber ?? 'Not provided';
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
 
   void _showEditProfileDialog() {
     final nameController = TextEditingController(text: _name);
@@ -26,7 +54,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Edit Profile & Info', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text(
+          'Edit Profile & Info',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -59,19 +90,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              setState(() {
-                _name = nameController.text.trim();
-                _handle = handleController.text.trim();
-                _email = emailController.text.trim();
-                _phone = phoneController.text.trim();
-              });
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Profile info updated successfully!')),
-              );
+            onPressed: () async {
+              final fullNameParts = nameController.text.trim().split(' ');
+              final fName = fullNameParts.isNotEmpty ? fullNameParts.first : '';
+              final lName = fullNameParts.length > 1
+                  ? fullNameParts.sublist(1).join(' ')
+                  : '';
+              final handleClean = handleController.text
+                  .replaceAll('@', '')
+                  .trim();
+
+              try {
+                await DatabaseService.updateProfile(
+                  firstName: fName,
+                  lastName: lName,
+                  username: handleClean,
+                  phone: phoneController.text.trim(),
+                );
+                if (!context.mounted) return;
+                setState(() {
+                  _name = nameController.text.trim();
+                  _handle = '@$handleClean';
+                  _phone = phoneController.text.trim();
+                });
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Profile info updated successfully!'),
+                  ),
+                );
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Error updating profile: ${e.toString()}'),
+                    backgroundColor: Colors.red.shade700,
+                  ),
+                );
+              }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: _accentPlum, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _accentPlum,
+              foregroundColor: Colors.white,
+            ),
             child: const Text('Save'),
           ),
         ],
@@ -168,7 +229,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Stack(
           children: [
             SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(18, 14, 18, widget.embedInShell ? 28 : 112),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                14,
+                18,
+                widget.embedInShell ? 28 : 112,
+              ),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
@@ -278,7 +344,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Wrap(
-                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     spacing: 8,
                                     runSpacing: 4,
                                     children: [
@@ -297,7 +364,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: _softPillBg,
-                                          borderRadius: BorderRadius.circular(999),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
@@ -467,7 +536,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: _softPillBg,
-                                        borderRadius: BorderRadius.circular(999),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
                                       ),
                                       child: Text(
                                         '$_totalCategories total',
@@ -499,7 +570,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       vertical: 8,
                                     ),
                                     minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(12),
                                     ),
@@ -514,12 +586,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               physics: const NeverScrollableScrollPhysics(),
                               itemCount: currentItems.length,
                               gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                mainAxisSpacing: 10,
-                                crossAxisSpacing: 10,
-                                childAspectRatio: 2.15,
-                              ),
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 3,
+                                    mainAxisSpacing: 10,
+                                    crossAxisSpacing: 10,
+                                    childAspectRatio: 2.15,
+                                  ),
                               itemBuilder: (context, index) {
                                 final item = currentItems[index];
                                 return Container(
@@ -538,7 +610,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         height: 26,
                                         decoration: BoxDecoration(
                                           color: _softPillBg,
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: Icon(
                                           item.icon,
@@ -579,24 +653,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ),
                                 Row(
-                                  children: List.generate(_categoryPages.length, (i) {
-                                    final active = i == _categoryPage;
-                                    return GestureDetector(
-                                      onTap: () => setState(() => _categoryPage = i),
-                                      child: AnimatedContainer(
-                                        duration: const Duration(milliseconds: 180),
-                                        margin: const EdgeInsets.only(left: 5),
-                                        width: active ? 16 : 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          color: active
-                                              ? _accentPlum
-                                              : _softPillBg,
-                                          borderRadius: BorderRadius.circular(999),
+                                  children: List.generate(
+                                    _categoryPages.length,
+                                    (i) {
+                                      final active = i == _categoryPage;
+                                      return GestureDetector(
+                                        onTap: () =>
+                                            setState(() => _categoryPage = i),
+                                        child: AnimatedContainer(
+                                          duration: const Duration(
+                                            milliseconds: 180,
+                                          ),
+                                          margin: const EdgeInsets.only(
+                                            left: 5,
+                                          ),
+                                          width: active ? 16 : 6,
+                                          height: 6,
+                                          decoration: BoxDecoration(
+                                            color: active
+                                                ? _accentPlum
+                                                : _softPillBg,
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                  }),
+                                      );
+                                    },
+                                  ),
                                 ),
                               ],
                             ),
@@ -608,12 +692,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       // Sign Out Button
                       Center(
                         child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.pushNamedAndRemoveUntil(
-                              context,
-                              '/login',
-                                  (route) => false,
-                            );
+                          onPressed: () async {
+                            try {
+                              await AuthService.signOut();
+                              if (!context.mounted) return;
+                              Navigator.pushNamedAndRemoveUntil(
+                                context,
+                                '/login',
+                                (route) => false,
+                              );
+                            } catch (e) {
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Sign out failed: $e'),
+                                  backgroundColor: Colors.red.shade700,
+                                ),
+                              );
+                            }
                           },
                           icon: const Icon(Icons.logout_rounded, size: 18),
                           label: const Text(
@@ -637,6 +733,66 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      Center(
+                        child: TextButton(
+                          onPressed: () async {
+                            final confirmed =
+                                await showDialog<bool>(
+                                  context: context,
+                                  builder: (dialogContext) => AlertDialog(
+                                    title: const Text('Delete account'),
+                                    content: const Text(
+                                      'This permanently deletes your Trackly account and data.',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialogContext, false),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialogContext, true),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: const Color(
+                                            0xFFC62828,
+                                          ),
+                                        ),
+                                        child: const Text('Delete'),
+                                      ),
+                                    ],
+                                  ),
+                                ) ??
+                                false;
+                            if (!confirmed || !context.mounted) return;
+                            try {
+                              await AuthService.deleteAccount();
+                              if (!context.mounted) return;
+                              Navigator.pushNamedAndRemoveUntil(
+                                context,
+                                '/login',
+                                (route) => false,
+                              );
+                            } catch (e) {
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Account deletion failed: $e'),
+                                  backgroundColor: Colors.red.shade700,
+                                ),
+                              );
+                            }
+                          },
+                          child: const Text(
+                            'Delete account',
+                            style: TextStyle(
+                              color: Color(0xFFC62828),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -646,54 +802,60 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Bottom Bar (Statistics, Home, Profile — Profile active)
             if (!widget.embedInShell)
               Positioned(
-              left: 28,
-              right: 28,
-              bottom: 20,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  child: Container(
-                    height: 64,
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(999),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _accentPlum.withOpacity(0.10),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _ProfileNavIcon(
-                          icon: Icons.bar_chart_rounded,
-                          isSelected: false,
-                          onTap: () {
-                            Navigator.pushReplacementNamed(context, '/statistics');
-                          },
-                        ),
-                        _ProfileNavIcon(
-                          icon: Icons.home_outlined,
-                          isSelected: false,
-                          onTap: () {
-                            Navigator.pushReplacementNamed(context, '/dashboard');
-                          },
-                        ),
-                        _ProfileNavIcon(
-                          icon: Icons.person_outline_rounded,
-                          isSelected: true,
-                          onTap: () {},
-                        ),
-                      ],
+                left: 28,
+                right: 28,
+                bottom: 20,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: Container(
+                      height: 64,
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _accentPlum.withOpacity(0.10),
+                            blurRadius: 24,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _ProfileNavIcon(
+                            icon: Icons.bar_chart_rounded,
+                            isSelected: false,
+                            onTap: () {
+                              Navigator.pushReplacementNamed(
+                                context,
+                                '/statistics',
+                              );
+                            },
+                          ),
+                          _ProfileNavIcon(
+                            icon: Icons.home_outlined,
+                            isSelected: false,
+                            onTap: () {
+                              Navigator.pushReplacementNamed(
+                                context,
+                                '/dashboard',
+                              );
+                            },
+                          ),
+                          _ProfileNavIcon(
+                            icon: Icons.person_outline_rounded,
+                            isSelected: true,
+                            onTap: () {},
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),

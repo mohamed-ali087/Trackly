@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../models/debt_model.dart';
+import '../../services/database_service.dart';
 
 enum _DebtTabFilter { all, unpaid, personal, paid }
 
@@ -24,6 +26,28 @@ class _DebtsBillsScreenState extends State<DebtsBillsScreen> {
   static const Color _dangerText = Color(0xFFD9383A);
 
   _DebtTabFilter _selectedTab = _DebtTabFilter.unpaid;
+  List<DebtModel> _dbDebts = [];
+  bool _isLoadingDebts = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchDebts();
+  }
+
+  Future<void> _fetchDebts() async {
+    try {
+      final debts = await DatabaseService.getDebts();
+      if (mounted) {
+        setState(() {
+          _dbDebts = debts;
+          _isLoadingDebts = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingDebts = false);
+    }
+  }
 
   final List<_BillEntry> _bills = [
     const _BillEntry(

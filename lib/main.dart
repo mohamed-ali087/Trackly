@@ -11,40 +11,104 @@ import 'screens/transaction/transaction_history.dart';
 import 'screens/transaction/transaction_merchant.dart';
 import 'screens/transaction/transaction_person.dart';
 
-void main() {
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'services/supabase_service.dart';
+import 'services/supabase_config.dart';
+
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (SupabaseConfig.url.isEmpty || SupabaseConfig.anonKey.isEmpty) {
+    throw StateError(
+      'Missing Supabase configuration. Provide SUPABASE_URL and '
+      'SUPABASE_ANON_KEY with --dart-define.',
+    );
+  }
+  await Supabase.initialize(
+    url: SupabaseConfig.url,
+    publishableKey: SupabaseConfig.anonKey,
+  );
   runApp(const TracklyApp());
 }
 
-class TracklyApp extends StatelessWidget {
+class TracklyApp extends StatefulWidget {
   const TracklyApp({super.key});
 
   @override
+  State<TracklyApp> createState() => _TracklyAppState();
+}
+
+class _TracklyAppState extends State<TracklyApp> {
+  late Stream<AuthState> _authStates;
+  Session? _initialSession;
+
+  @override
+  void initState() {
+    super.initState();
+    try {
+      final client = Supabase.instance.client;
+      _authStates = client.auth.onAuthStateChange;
+      _initialSession = client.auth.currentSession;
+    } catch (_) {
+      _authStates = const Stream<AuthState>.empty();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Trackly',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: TracklyColors.bgCanvas,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: TracklyColors.plumMid,
-          primary: TracklyColors.plumMid,
-          surface: TracklyColors.surfaceWhite,
-        ),
-      ),
-      initialRoute: '/login',
-      routes: {
-        '/login': (_) => const LoginScreen(),
-        '/signup': (_) => const SignUpScreen(),
-        '/dashboard': (_) => const TracklyShell(initialIndex: 1),
-        '/statistics': (_) => const TracklyShell(initialIndex: 0),
-        '/profile': (_) => const TracklyShell(initialIndex: 2),
-        '/debts': (_) => const DebtsBillsScreen(),
-        '/savings': (_) => const SavingsScreen(),
-        '/history': (_) => const TransactionHistoryScreen(),
-        '/add-transaction': (_) => const AddTransactionMerchantScreen(),
-        '/add-transaction-person': (_) => const AddTransactionPersonScreen(),
+    return StreamBuilder<AuthState>(
+      stream: _authStates,
+      initialData: AuthState(AuthChangeEvent.initialSession, _initialSession),
+      builder: (context, snapshot) {
+        final isAuthenticated =
+            snapshot.data?.session != null || SupabaseService.isAuthenticated;
+
+        return MaterialApp(
+          title: 'Trackly',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            scaffoldBackgroundColor: TracklyColors.bgCanvas,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: TracklyColors.plumMid,
+              primary: TracklyColors.plumMid,
+              surface: TracklyColors.surfaceWhite,
+            ),
+          ),
+          initialRoute: isAuthenticated ? '/dashboard' : '/login',
+          onGenerateRoute: (settings) {
+            final protectedRoutes = {
+              '/dashboard',
+              '/statistics',
+              '/profile',
+              '/debts',
+              '/savings',
+              '/history',
+              '/add-transaction',
+              '/add-transaction-person',
+            };
+            if (protectedRoutes.contains(settings.name) && !isAuthenticated) {
+              return MaterialPageRoute(
+                settings: const RouteSettings(name: '/login'),
+                builder: (_) => const LoginScreen(),
+              );
+            }
+            return null;
+          },
+          routes: {
+            '/login': (_) => const LoginScreen(),
+            '/signup': (_) => const SignUpScreen(),
+            '/dashboard': (_) => const TracklyShell(initialIndex: 1),
+            '/statistics': (_) => const TracklyShell(initialIndex: 0),
+            '/profile': (_) => const TracklyShell(initialIndex: 2),
+            '/debts': (_) => const DebtsBillsScreen(),
+            '/savings': (_) => const SavingsScreen(),
+            '/history': (_) => const TransactionHistoryScreen(),
+            '/add-transaction': (_) => const AddTransactionMerchantScreen(),
+            '/add-transaction-person': (_) =>
+                const AddTransactionPersonScreen(),
+          },
+        );
       },
     );
   }
@@ -83,10 +147,7 @@ class _TracklyShellState extends State<TracklyShell> {
 
     return Scaffold(
       backgroundColor: TracklyColors.bgCanvas,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: screens,
-      ),
+      body: IndexedStack(index: _currentIndex, children: screens),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(

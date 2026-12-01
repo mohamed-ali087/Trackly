@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../services/database_service.dart';
 import 'transaction_merchant.dart';
 
 class AddTransactionPersonScreen extends StatefulWidget {
@@ -24,6 +25,7 @@ class _AddTransactionPersonScreenState
   bool _isTracklyUser = true;
   String? _selectedCategory;
   int _itemsCount = 1;
+  bool _isSubmitting = false;
 
   static const Color _bgColor = Color(0xFFFCF7F9);
   static const Color _primaryPlum = Color(0xFF6B1D4C);
@@ -81,14 +83,49 @@ class _AddTransactionPersonScreenState
     );
   }
 
-  void _handleConfirm() {
+  Future<void> _handleConfirm() async {
     if (!_formKey.currentState!.validate()) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Person transaction ready (Supabase will be wired later)'),
-      ),
-    );
+    final amountText = _amountController.text.trim();
+    final amount = double.tryParse(amountText);
+    if (amount == null || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid positive amount')),
+      );
+      return;
+    }
+
+    final personName = _isTracklyUser
+        ? (_usernameController.text.trim().isNotEmpty ? _usernameController.text.trim() : 'Friend')
+        : (_fullNameController.text.trim().isNotEmpty ? _fullNameController.text.trim() : 'Friend');
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      await DatabaseService.addPersonTransaction(
+        amount: amount,
+        categoryName: _selectedCategory ?? 'Personal Transfer',
+        personName: personName,
+        phone: _phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : null,
+        note: _productController.text.trim().isNotEmpty ? _productController.text.trim() : null,
+      );
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Person transaction saved successfully!')),
+      );
+
+      Navigator.pushReplacementNamed(context, '/dashboard');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to save transaction: ${e.toString()}'), backgroundColor: Colors.red.shade700),
+      );
+    }
   }
 
   @override
