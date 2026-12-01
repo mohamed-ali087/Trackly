@@ -90,7 +90,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
+    Navigator.pushReplacementNamed(context, '/statistics');
   }
 
   @override
@@ -126,7 +126,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         child: Image.asset(
                           'assets/icons/Trackly Trans.png',
                           fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(
+                          errorBuilder: (_, _, _) => const Icon(
                             Icons.trending_up_rounded,
                             color: _primaryPlum,
                             size: 20,
