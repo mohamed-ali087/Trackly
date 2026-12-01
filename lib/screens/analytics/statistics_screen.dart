@@ -20,7 +20,9 @@ class TracklyColors {
 enum TimeFilter { weekly, monthly, allTime }
 
 class StatisticsScreen extends StatefulWidget {
-  const StatisticsScreen({super.key});
+  final bool embedInShell;
+
+  const StatisticsScreen({super.key, this.embedInShell = false});
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
@@ -125,6 +127,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     const SizedBox(height: 14),
                     _buildTopSummaryRow(stats),
                     const SizedBox(height: 14),
+                    _buildNetSavingsCard(stats),
+                    const SizedBox(height: 14),
                     _buildMiddleGrid(stats),
                     const SizedBox(height: 14),
                     _buildExpenseDistributionCard(stats),
@@ -135,7 +139,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: _buildBottomNav(),
+      bottomNavigationBar: widget.embedInShell ? null : _buildBottomNav(),
     );
   }
 
@@ -151,17 +155,37 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text(
-            'Trackly',
-            style: TextStyle(
-              color: TracklyColors.plumMid,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-            ),
+          Row(
+            children: [
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: Image.asset(
+                  'assets/icons/Trackly Trans.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.trending_up_rounded,
+                    color: TracklyColors.plumMid,
+                    size: 24,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'Trackly',
+                style: TextStyle(
+                  color: TracklyColors.plumMid,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                ),
+              ),
+            ],
           ),
           IconButton(
-            onPressed: () {},
+            onPressed: () {
+              Navigator.pushNamed(context, '/debts');
+            },
             icon: const Icon(
               Icons.notifications_none_rounded,
               color: TracklyColors.plumMid,
@@ -258,7 +282,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Avg. Weekly
           Expanded(
             flex: 25,
             child: _CardContainer(
@@ -329,110 +352,112 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          // Total Expenses
           Expanded(
             flex: 40,
-            child: Container(
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFDF5FA),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: TracklyColors.roseSoft),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: const [
-                      Flexible(
-                        child: Text(
-                          'Total Expenses',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: TracklyColors.plumDark,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+            child: InkWell(
+              onTap: () => Navigator.pushNamed(context, '/history'),
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFDF5FA),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: TracklyColors.roseSoft),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: const [
+                        Flexible(
+                          child: Text(
+                            'Total Expenses',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: TracklyColors.plumDark,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                      Icon(
-                        Icons.account_balance_wallet_outlined,
-                        size: 16,
-                        color: TracklyColors.plumMid,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: RichText(
-                      text: TextSpan(
-                        style: const TextStyle(fontFamily: 'Roboto'),
-                        children: [
-                          TextSpan(
-                            text: stats.totalExpensesMain,
-                            style: const TextStyle(
-                              color: TracklyColors.plumDark,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
+                        Icon(
+                          Icons.account_balance_wallet_outlined,
+                          size: 16,
+                          color: TracklyColors.plumMid,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: RichText(
+                        text: TextSpan(
+                          style: const TextStyle(fontFamily: 'Roboto'),
+                          children: [
+                            TextSpan(
+                              text: stats.totalExpensesMain,
+                              style: const TextStyle(
+                                color: TracklyColors.plumDark,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
-                          ),
-                          TextSpan(
-                            text: stats.totalExpensesCents,
-                            style: const TextStyle(
-                              color: TracklyColors.textMuted,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
+                            TextSpan(
+                              text: stats.totalExpensesCents,
+                              style: const TextStyle(
+                                color: TracklyColors.textMuted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'EGP • ${stats.txCount}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: TracklyColors.textMuted,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const Spacer(),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Transactions',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: TracklyColors.textMuted,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: stats.expenseProgress,
-                      minHeight: 5,
-                      backgroundColor: TracklyColors.roseSoft,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        TracklyColors.plumMid,
+                    const SizedBox(height: 4),
+                    Text(
+                      'EGP • ${stats.txCount}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: TracklyColors.textMuted,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                  ),
-                ],
+                    const Spacer(),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Transactions',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: TracklyColors.textMuted,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: stats.expenseProgress,
+                        minHeight: 5,
+                        backgroundColor: TracklyColors.roseSoft,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          TracklyColors.plumMid,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           const SizedBox(width: 8),
-          // Total Income
           Expanded(
             flex: 35,
             child: _CardContainer(
@@ -518,12 +543,76 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
+  Widget _buildNetSavingsCard(_PeriodStats stats) {
+    final incomeVal = double.tryParse(stats.totalIncome.replaceAll(',', '')) ?? 0.0;
+    final expenseVal = double.tryParse(stats.totalExpensesMain.replaceAll(',', '')) ?? 0.0;
+    final netVal = incomeVal - expenseVal;
+
+    return _CardContainer(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: TracklyColors.rosePill,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(Icons.account_balance_rounded, color: TracklyColors.plumMid, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Net Period Savings',
+                    style: TextStyle(
+                      color: TracklyColors.textMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${netVal >= 0 ? "+" : ""}${netVal.toStringAsFixed(0)} EGP',
+                    style: TextStyle(
+                      color: netVal >= 0 ? const Color(0xFF1E8E54) : const Color(0xFFC62828),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: TracklyColors.roseSoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'Logical Balance',
+              style: TextStyle(
+                color: TracklyColors.plumMid,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMiddleGrid(_PeriodStats stats) {
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top Category
           Expanded(
             flex: 50,
             child: _CardContainer(
@@ -604,77 +693,80 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             ),
           ),
           const SizedBox(width: 12),
-          // Pending Clearance
           Expanded(
             flex: 50,
-            child: _CardContainer(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Pending Clearance',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: TracklyColors.plumDark,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
+            child: InkWell(
+              onTap: () => Navigator.pushNamed(context, '/debts'),
+              borderRadius: BorderRadius.circular(18),
+              child: _CardContainer(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Pending Clearance',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: TracklyColors.plumDark,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    stats.pendingTotal,
-                    style: const TextStyle(
-                      color: TracklyColors.plumMid,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
+                    const SizedBox(height: 12),
+                    Text(
+                      stats.pendingTotal,
+                      style: const TextStyle(
+                        color: TracklyColors.plumMid,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    stats.pendingSubtitle,
-                    style: const TextStyle(
-                      color: TracklyColors.textMuted,
-                      fontSize: 12,
-                      height: 1.25,
+                    const SizedBox(height: 6),
+                    Text(
+                      stats.pendingSubtitle,
+                      style: const TextStyle(
+                        color: TracklyColors.textMuted,
+                        fontSize: 12,
+                        height: 1.25,
+                      ),
                     ),
-                  ),
-                  const Spacer(),
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: TracklyColors.rosePill,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.info_outline_rounded,
-                          size: 15,
-                          color: TracklyColors.plumMid,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            stats.pendingNote,
-                            style: const TextStyle(
-                              color: TracklyColors.plumDark,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
+                    const Spacer(),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: TracklyColors.rosePill,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline_rounded,
+                            size: 15,
+                            color: TracklyColors.plumMid,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              stats.pendingNote,
+                              style: const TextStyle(
+                                color: TracklyColors.plumDark,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -683,7 +775,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  // أعمدة رأسية لـ Expense Distribution كما في الصورة الثانية من Figma
   Widget _buildExpenseDistributionCard(_PeriodStats stats) {
     return _CardContainer(
       padding: const EdgeInsets.all(16),
@@ -769,7 +860,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  // شريط تنقل سفلي بثلاث أيقونات (إحصائيات، بيت، حساب) كما في الصورة الثانية من Figma
   Widget _buildBottomNav() {
     return SafeArea(
       top: false,
@@ -799,14 +889,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             _NavIconButton(
               icon: Icons.home_outlined,
               selected: _navIndex == 1,
-              onTap: () => setState(() => _navIndex = 1),
+              onTap: () {
+                setState(() => _navIndex = 1);
+                Navigator.pushReplacementNamed(context, '/dashboard');
+              },
             ),
             _NavIconButton(
               icon: Icons.person_outline_rounded,
               selected: _navIndex == 2,
               onTap: () {
                 setState(() => _navIndex = 2);
-                Navigator.pushReplacementNamed(context, '/login');
+                Navigator.pushReplacementNamed(context, '/profile');
               },
             ),
           ],
@@ -924,60 +1017,18 @@ class _CardContainer extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: TracklyColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: TracklyColors.roseSoft),
         boxShadow: [
           BoxShadow(
-            color: TracklyColors.plumDark.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            color: TracklyColors.plumDark.withOpacity(0.04),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: child,
     );
-  }
-}
-
-class _TopCategoryDonutPainter extends CustomPainter {
-  final double ratio;
-
-  const _TopCategoryDonutPainter({required this.ratio});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const double strokeWidth = 12;
-    final rect = Rect.fromLTWH(
-      strokeWidth / 2,
-      strokeWidth / 2,
-      size.width - strokeWidth,
-      size.height - strokeWidth,
-    );
-
-    final trackPaint = Paint()
-      ..color = TracklyColors.roseSoft
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth;
-
-    final activePaint = Paint()
-      ..color = TracklyColors.plumMid
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawArc(rect, 0, 2 * 3.141592653589793, false, trackPaint);
-    canvas.drawArc(
-      rect,
-      -3.141592653589793 / 2,
-      2 * 3.141592653589793 * ratio,
-      false,
-      activePaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _TopCategoryDonutPainter oldDelegate) {
-    return oldDelegate.ratio != ratio;
   }
 }
 
@@ -1029,4 +1080,29 @@ class _PeriodStats {
     required this.holidayAmount,
     required this.holidayPercent,
   });
+}
+
+class _TopCategoryDonutPainter extends CustomPainter {
+  final double ratio;
+
+  const _TopCategoryDonutPainter({required this.ratio});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 14;
+
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width - 14) / 2;
+
+    paint.color = TracklyColors.plumMid;
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), 0, ratio * 6.28, false, paint);
+
+    paint.color = TracklyColors.goldAccent;
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), ratio * 6.28, (1 - ratio) * 6.28, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TopCategoryDonutPainter oldDelegate) => oldDelegate.ratio != ratio;
 }

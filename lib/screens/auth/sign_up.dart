@@ -48,7 +48,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     final mm = date.month.toString().padLeft(2, '0');
     final dd = date.day.toString().padLeft(2, '0');
     final yyyy = date.year.toString();
-    return '$mm / $dd / $yyyy';
+    return '\$mm / $dd / $yyyy';
   }
 
   Future<void> _pickDateOfBirth() async {
@@ -117,14 +117,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           borderRadius: BorderRadius.circular(10),
                           boxShadow: [
                             BoxShadow(
-                              color: _primaryPlum.withOpacity(0.06),
+                              color: _primaryPlum.withValues(alpha: 0.06),
                               blurRadius: 10,
                               offset: const Offset(0, 4),
                             ),
                           ],
                         ),
                         child: Image.asset(
-                          'assets/icons/trackly_logo.png',
+                          'assets/icons/Trackly Trans.png',
                           fit: BoxFit.contain,
                           errorBuilder: (_, __, ___) => const Icon(
                             Icons.trending_up_rounded,
@@ -170,7 +170,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: _primaryPlum.withOpacity(0.05),
+                          color: _primaryPlum.withValues(alpha: 0.05),
                           blurRadius: 24,
                           offset: const Offset(0, 10),
                         ),
@@ -412,7 +412,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             decoration: _inputDecoration(
                               hint: '09 / 18 / 1996',
                               suffixIcon: const Icon(
-                                Icons.calendar_today_outlined,
+                                Icons.date_range_outlined,
                                 size: 18,
                                 color: _mutedText,
                               ),
@@ -562,7 +562,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(
-        color: _mutedText.withOpacity(0.55),
+        color: _mutedText.withValues(alpha: 0.55),
         fontSize: 13.5,
       ),
       prefixIcon: prefixIcon,

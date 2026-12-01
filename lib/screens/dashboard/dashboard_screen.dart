@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  final bool embedInShell;
+
+  const DashboardScreen({super.key, this.embedInShell = false});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -9,7 +11,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   bool _hideBalance = false;
-  int _selectedNavIndex = 1; // 0: Statistics, 1: Home, 2: Profile
+  int _selectedNavIndex = 1;
 
   static const Color _bgColor = Color(0xFFFCF7F9);
   static const Color _primaryPlum = Color(0xFF4D0A33);
@@ -23,14 +25,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       setState(() => _selectedNavIndex = 1);
       return;
     }
-    if (index == 2) {
-      Navigator.pushReplacementNamed(context, '/profile');
+    if (index == 0) {
+      Navigator.pushReplacementNamed(context, '/statistics');
       return;
     }
-    setState(() => _selectedNavIndex = index);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Statistics screen coming next')),
-    );
+    if (index == 2) {
+      Navigator.pushReplacementNamed(context, '/profile');
+    }
   }
 
   @override
@@ -41,7 +42,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Stack(
           children: [
             SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 110),
+              padding: EdgeInsets.fromLTRB(18, 12, 18, widget.embedInShell ? 28 : 110),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
@@ -62,7 +63,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                           ),
                           IconButton(
-                            onPressed: () {},
+                            onPressed: () {
+                              Navigator.pushNamed(context, '/debts');
+                            },
                             icon: const Icon(
                               Icons.notifications_none_rounded,
                               color: _mutedText,
@@ -86,14 +89,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               borderRadius: BorderRadius.circular(14),
                               boxShadow: [
                                 BoxShadow(
-                                  color: _accentPlum.withOpacity(0.05),
+                                  color: _accentPlum.withValues(alpha: 0.05),
                                   blurRadius: 10,
                                   offset: const Offset(0, 4),
                                 ),
                               ],
                             ),
                             child: Image.asset(
-                              'assets/icons/trackly_logo.png',
+                              'assets/icons/Trackly Trans.png',
                               fit: BoxFit.contain,
                               errorBuilder: (_, __, ___) => const Icon(
                                 Icons.trending_up_rounded,
@@ -137,16 +140,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
-                                  color: _accentPlum.withOpacity(0.05),
+                                  color: _accentPlum.withValues(alpha: 0.05),
                                   blurRadius: 12,
                                   offset: const Offset(0, 4),
                                 ),
                               ],
                             ),
                             child: IconButton(
-                              onPressed: () {},
+                              onPressed: () {
+                                Navigator.pushNamed(context, '/history');
+                              },
                               icon: const Icon(
-                                Icons.calendar_today_outlined,
+                                Icons.history_rounded,
                                 size: 19,
                                 color: _mutedText,
                               ),
@@ -164,7 +169,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [
                             BoxShadow(
-                              color: _accentPlum.withOpacity(0.05),
+                              color: _accentPlum.withValues(alpha: 0.05),
                               blurRadius: 22,
                               offset: const Offset(0, 8),
                             ),
@@ -266,7 +271,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               width: double.infinity,
                               height: 48,
                               child: ElevatedButton.icon(
-                                onPressed: () {},
+                                onPressed: () {
+                                  Navigator.pushNamed(context, '/add-transaction');
+                                },
                                 icon: const Icon(Icons.add_rounded, size: 20),
                                 label: const Text(
                                   'Add Transaction',
@@ -301,7 +308,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               icon: Icons.savings_rounded,
                               iconBg: const Color(0xFFFCF3DC),
                               iconColor: const Color(0xFFC59B27),
-                              onTap: () {},
+                              onTap: () {
+                                Navigator.pushNamed(context, '/savings');
+                              },
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -314,7 +323,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               icon: Icons.notifications_active_outlined,
                               iconBg: const Color(0xFFFDECEA),
                               iconColor: const Color(0xFFD32F2F),
-                              onTap: () {},
+                              onTap: () {
+                                Navigator.pushNamed(context, '/debts');
+                              },
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -326,7 +337,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               icon: Icons.payments_outlined,
                               iconBg: _softPink,
                               iconColor: _accentPlum,
-                              onTap: () {},
+                              onTap: () {
+                                Navigator.pushNamed(context, '/statistics');
+                              },
                             ),
                           ),
                         ],
@@ -341,7 +354,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [
                             BoxShadow(
-                              color: _accentPlum.withOpacity(0.05),
+                              color: _accentPlum.withValues(alpha: 0.05),
                               blurRadius: 22,
                               offset: const Offset(0, 8),
                             ),
@@ -361,7 +374,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                 ),
                                 GestureDetector(
-                                  onTap: () {},
+                                  onTap: () {
+                                    Navigator.pushNamed(context, '/history');
+                                  },
                                   child: const Text(
                                     'View all',
                                     style: TextStyle(
@@ -412,55 +427,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
 
-            // Bottom Bar (Statistics, Home, Profile)
-            Positioned(
-              left: 28,
-              right: 28,
-              bottom: 20,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  child: Container(
-                    height: 64,
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(999),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _accentPlum.withOpacity(0.10),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _NavIcon(
-                          icon: Icons.bar_chart_rounded,
-                          tooltip: 'Statistics',
-                          isSelected: _selectedNavIndex == 0,
-                          onTap: () => _onBottomNavTap(0),
-                        ),
-                        _NavIcon(
-                          icon: Icons.home_outlined,
-                          tooltip: 'Home',
-                          isSelected: _selectedNavIndex == 1,
-                          onTap: () => _onBottomNavTap(1),
-                        ),
-                        _NavIcon(
-                          icon: Icons.person_outline_rounded,
-                          tooltip: 'Profile',
-                          isSelected: _selectedNavIndex == 2,
-                          onTap: () => _onBottomNavTap(2),
-                        ),
-                      ],
+            if (!widget.embedInShell)
+              Positioned(
+                left: 28,
+                right: 28,
+                bottom: 20,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: Container(
+                      height: 64,
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _accentPlum.withValues(alpha: 0.10),
+                            blurRadius: 24,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _NavIcon(
+                            icon: Icons.bar_chart_rounded,
+                            tooltip: 'Statistics',
+                            isSelected: _selectedNavIndex == 0,
+                            onTap: () => _onBottomNavTap(0),
+                          ),
+                          _NavIcon(
+                            icon: Icons.home_outlined,
+                            tooltip: 'Home',
+                            isSelected: _selectedNavIndex == 1,
+                            onTap: () => _onBottomNavTap(1),
+                          ),
+                          _NavIcon(
+                            icon: Icons.person_outline_rounded,
+                            tooltip: 'Profile',
+                            isSelected: _selectedNavIndex == 2,
+                            onTap: () => _onBottomNavTap(2),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -500,7 +515,7 @@ class _MiniStatCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF6B1D4C).withOpacity(0.04),
+              color: const Color(0xFF6B1D4C).withValues(alpha: 0.04),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),

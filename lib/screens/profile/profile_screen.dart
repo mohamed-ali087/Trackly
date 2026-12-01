@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final bool embedInShell;
+
+  const ProfileScreen({super.key, this.embedInShell = false});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -9,6 +11,73 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   int _categoryPage = 0; // 0 => Page 1 of 2, 1 => Page 2 of 2
+
+  String _name = 'Omar Mansour';
+  String _handle = '@omarmansour';
+  String _email = 'omar@example.com';
+  String _phone = '+20 100 456 7890';
+
+  void _showEditProfileDialog() {
+    final nameController = TextEditingController(text: _name);
+    final handleController = TextEditingController(text: _handle);
+    final emailController = TextEditingController(text: _email);
+    final phoneController = TextEditingController(text: _phone);
+
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Edit Profile & Info', style: TextStyle(fontWeight: FontWeight.w800)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(labelText: 'Full Name'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: handleController,
+                decoration: const InputDecoration(labelText: 'Handle'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: emailController,
+                decoration: const InputDecoration(labelText: 'Email Address'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phoneController,
+                decoration: const InputDecoration(labelText: 'Phone Number'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              setState(() {
+                _name = nameController.text.trim();
+                _handle = handleController.text.trim();
+                _email = emailController.text.trim();
+                _phone = phoneController.text.trim();
+              });
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Profile info updated successfully!')),
+              );
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: _accentPlum, foregroundColor: Colors.white),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
 
   static const Color _bgColor = Color(0xFFFCF7F9);
   static const Color _primaryPlum = Color(0xFF4D0A33);
@@ -99,7 +168,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Stack(
           children: [
             SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 112),
+              padding: EdgeInsets.fromLTRB(18, 14, 18, widget.embedInShell ? 28 : 112),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
@@ -123,7 +192,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             width: 38,
                             height: 38,
                             child: Image.asset(
-                              'assets/icons/trackly_logo.png',
+                              'assets/icons/Trackly Trans.png',
                               fit: BoxFit.contain,
                               errorBuilder: (_, __, ___) => const Icon(
                                 Icons.trending_up_rounded,
@@ -181,13 +250,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   right: 0,
                                   bottom: 0,
                                   child: GestureDetector(
-                                    onTap: () {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Avatar picker (UI preview)'),
-                                        ),
-                                      );
-                                    },
+                                    onTap: _showEditProfileDialog,
                                     child: Container(
                                       width: 24,
                                       height: 24,
@@ -219,9 +282,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     spacing: 8,
                                     runSpacing: 4,
                                     children: [
-                                      const Text(
-                                        'Omar Mansour',
-                                        style: TextStyle(
+                                      Text(
+                                        _name,
+                                        style: const TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.w800,
                                           color: _darkText,
@@ -258,11 +321,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                  const Text(
-                                    '@omarmansour',
+                                  Text(
+                                    _handle,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontSize: 13.5,
                                       color: _mutedText,
                                       fontWeight: FontWeight.w500,
@@ -304,13 +367,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ),
                                 GestureDetector(
-                                  onTap: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Edit contact details (UI preview)'),
-                                      ),
-                                    );
-                                  },
+                                  onTap: _showEditProfileDialog,
                                   child: const Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -333,11 +390,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ],
                             ),
                             const SizedBox(height: 14),
-                            const _ContactTile(
+                            _ContactTile(
                               icon: Icons.phone_outlined,
                               label: 'PRIMARY',
-                              value: '+20 100',
-                              trailing: Icon(
+                              value: _phone,
+                              trailing: const Icon(
                                 Icons.verified_outlined,
                                 size: 20,
                                 color: _accentPlum,
@@ -358,11 +415,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                             const SizedBox(height: 10),
-                            const _ContactTile(
+                            _ContactTile(
                               icon: Icons.mail_outline_rounded,
                               label: 'EMAIL ADDRESS',
-                              value: 'omar@example.com',
-                              trailing: Icon(
+                              value: _email,
+                              trailing: const Icon(
                                 Icons.check_circle_outline_rounded,
                                 size: 20,
                                 color: _accentPlum,
@@ -587,7 +644,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
 
             // Bottom Bar (Statistics, Home, Profile — Profile active)
-            Positioned(
+            if (!widget.embedInShell)
+              Positioned(
               left: 28,
               right: 28,
               bottom: 20,
@@ -615,11 +673,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           icon: Icons.bar_chart_rounded,
                           isSelected: false,
                           onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Statistics screen coming next'),
-                              ),
-                            );
+                            Navigator.pushReplacementNamed(context, '/statistics');
                           },
                         ),
                         _ProfileNavIcon(
