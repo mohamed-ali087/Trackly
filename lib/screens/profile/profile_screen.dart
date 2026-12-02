@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../models/user_profile.dart';
+import '../../models/category_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 
@@ -14,42 +14,80 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  int _categoryPage = 0; // 0 => Page 1 of 2, 1 => Page 2 of 2
+  int _categoryPage = 0;
 
   String _name = 'Loading...';
   String _handle = '';
   String _email = '';
-  String _phone = '';
-  bool _isLoading = true;
+  String _primaryPhone = 'Not provided';
+  String _secondaryPhone = 'Not provided';
+  bool _isLoadingProfile = true;
+
+  List<CategoryModel> _categories = [];
+  bool _isLoadingCategories = true;
 
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    _loadProfileData();
+    _loadCategories();
   }
 
-  Future<void> _loadProfile() async {
+  Future<void> _loadProfileData() async {
+    setState(() => _isLoadingProfile = true);
     try {
       final profile = await AuthService.fetchCurrentUserProfile();
+      final phones = await DatabaseService.getUserPhones();
+
       if (profile != null && mounted) {
+        String pPhone = profile.phoneNumber ?? 'Not provided';
+        String sPhone = 'Not provided';
+
+        if (phones.isNotEmpty) {
+          for (final p in phones) {
+            final isPrimary = p['is_primary'] as bool? ?? false;
+            final number = p['phone_number'] as String? ?? '';
+            if (isPrimary && number.isNotEmpty) {
+              pPhone = number;
+            } else if (!isPrimary && number.isNotEmpty) {
+              sPhone = number;
+            }
+          }
+        }
+
         setState(() {
-          _name = '${profile.firstName} ${profile.secondName}';
+          _name = '${profile.firstName} ${profile.secondName}'.trim();
           _handle = '@${profile.username}';
           _email = profile.email;
-          _phone = profile.phoneNumber ?? 'Not provided';
-          _isLoading = false;
+          _primaryPhone = pPhone;
+          _secondaryPhone = sPhone;
+          _isLoadingProfile = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoadingProfile = false);
+    }
+  }
+
+  Future<void> _loadCategories() async {
+    setState(() => _isLoadingCategories = true);
+    try {
+      final cats = await DatabaseService.getCategories();
+      if (mounted) {
+        setState(() {
+          _categories = cats;
+          _isLoadingCategories = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingCategories = false);
     }
   }
 
   void _showEditProfileDialog() {
     final nameController = TextEditingController(text: _name);
-    final handleController = TextEditingController(text: _handle);
-    final emailController = TextEditingController(text: _email);
-    final phoneController = TextEditingController(text: _phone);
+    final handleController = TextEditingController(text: _handle.replaceAll('@', ''));
+    final phoneController = TextEditingController(text: _primaryPhone == 'Not provided' ? '' : _primaryPhone);
 
     showDialog<void>(
       context: context,
@@ -69,17 +107,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 12),
               TextField(
                 controller: handleController,
-                decoration: const InputDecoration(labelText: 'Handle'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: emailController,
-                decoration: const InputDecoration(labelText: 'Email Address'),
+                decoration: const InputDecoration(labelText: 'Username'),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: phoneController,
-                decoration: const InputDecoration(labelText: 'Phone Number'),
+                decoration: const InputDecoration(labelText: 'Primary Phone'),
               ),
             ],
           ),
@@ -96,10 +129,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               final lName = fullNameParts.length > 1
                   ? fullNameParts.sublist(1).join(' ')
                   : '';
-              final handleClean = handleController.text
-                  .replaceAll('@', '')
-                  .trim();
+              final handleClean = handleController.text.replaceAll('@', '').trim();
 
+              final messenger = ScaffoldMessenger.of(context);
+              final navigator = Navigator.of(context);
               try {
                 await DatabaseService.updateProfile(
                   firstName: fName,
@@ -107,21 +140,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   username: handleClean,
                   phone: phoneController.text.trim(),
                 );
-                if (!context.mounted) return;
-                setState(() {
-                  _name = nameController.text.trim();
-                  _handle = '@$handleClean';
-                  _phone = phoneController.text.trim();
-                });
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
+                if (!mounted) return;
+                navigator.pop();
+                _loadProfileData();
+                messenger.showSnackBar(
                   const SnackBar(
                     content: Text('Profile info updated successfully!'),
                   ),
                 );
               } catch (e) {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
+                if (!mounted) return;
+                messenger.showSnackBar(
                   SnackBar(
                     content: Text('Error updating profile: ${e.toString()}'),
                     backgroundColor: Colors.red.shade700,
@@ -148,80 +177,151 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const Color _softRowBg = Color(0xFFFDF2F7);
   static const Color _softPillBg = Color(0xFFF6E4EE);
 
-  final List<List<_CategoryItem>> _categoryPages = const [
-    [
-      _CategoryItem(label: 'Food', icon: Icons.restaurant_rounded),
-      _CategoryItem(label: 'Transport', icon: Icons.directions_bus_outlined),
-      _CategoryItem(label: 'Health', icon: Icons.medical_services_outlined),
-      _CategoryItem(label: 'Fun', icon: Icons.theater_comedy_outlined),
-      _CategoryItem(label: 'Shopping', icon: Icons.shopping_bag_outlined),
-      _CategoryItem(label: 'Bills', icon: Icons.receipt_long_outlined),
-    ],
-    [
-      _CategoryItem(label: 'Savings', icon: Icons.savings_outlined),
-      _CategoryItem(label: 'Salary', icon: Icons.payments_outlined),
-      _CategoryItem(label: 'Debts', icon: Icons.handshake_outlined),
-    ],
-  ];
+  IconData _iconForCategory(String name, String type) {
+    final lower = name.toLowerCase();
+    if (lower.contains('food') || lower.contains('dining') || lower.contains('snack')) {
+      return Icons.restaurant_rounded;
+    }
+    if (lower.contains('transport') || lower.contains('auto') || lower.contains('fuel')) {
+      return Icons.directions_bus_outlined;
+    }
+    if (lower.contains('health') || lower.contains('pharmacy') || lower.contains('medical')) {
+      return Icons.medical_services_outlined;
+    }
+    if (lower.contains('fun') || lower.contains('cinema') || lower.contains('entertainment')) {
+      return Icons.theater_comedy_outlined;
+    }
+    if (lower.contains('shopping') || lower.contains('retail') || lower.contains('store')) {
+      return Icons.shopping_bag_outlined;
+    }
+    if (lower.contains('bill') || lower.contains('utilities')) {
+      return Icons.receipt_long_outlined;
+    }
+    if (lower.contains('savings')) {
+      return Icons.savings_outlined;
+    }
+    if (lower.contains('debt')) {
+      return Icons.handshake_outlined;
+    }
+    return Icons.category_outlined;
+  }
 
-  int get _totalCategories =>
-      _categoryPages.fold(0, (sum, page) => sum + page.length);
+  List<List<CategoryModel>> _paginateCategories(List<CategoryModel> cats, int pageSize) {
+    if (cats.isEmpty) return [[]];
+    final List<List<CategoryModel>> pages = [];
+    for (var i = 0; i < cats.length; i += pageSize) {
+      pages.add(cats.sublist(i, i + pageSize > cats.length ? cats.length : i + pageSize));
+    }
+    return pages;
+  }
 
   void _showAddCategoryDialog() {
     final controller = TextEditingController();
+    String selectedType = 'expense';
+
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'New Category',
-          style: TextStyle(color: _darkText, fontWeight: FontWeight.w800),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: 'e.g. Gym, Subscriptions',
-            filled: true,
-            fillColor: _softRowBg,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text(
+              'New Category',
+              style: TextStyle(color: _darkText, fontWeight: FontWeight.w800),
             ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: _mutedText)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _primaryPlum,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. Gym, Subscriptions',
+                    filled: true,
+                    fillColor: _softRowBg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedType,
+                  decoration: InputDecoration(
+                    labelText: 'Category Type',
+                    filled: true,
+                    fillColor: _softRowBg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'expense', child: Text('Expense')),
+                    DropdownMenuItem(value: 'income', child: Text('Income')),
+                    DropdownMenuItem(value: 'savings', child: Text('Savings')),
+                    DropdownMenuItem(value: 'debt', child: Text('Debt')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setDialogState(() => selectedType = val);
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel', style: TextStyle(color: _mutedText)),
               ),
-            ),
-            onPressed: () {
-              final name = controller.text.trim();
-              if (name.isEmpty) return;
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Added "$name" (UI preview)')),
-              );
-            },
-            child: const Text('Add'),
-          ),
-        ],
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _primaryPlum,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: () async {
+                  final name = controller.text.trim();
+                  if (name.isEmpty) return;
+                  final messenger = ScaffoldMessenger.of(context);
+                  Navigator.pop(ctx);
+                  try {
+                    await DatabaseService.addCategory(
+                      name: name,
+                      categoryType: selectedType,
+                    );
+                    _loadCategories();
+                    if (!mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(content: Text('Category "$name" created successfully!')),
+                    );
+                  } catch (e) {
+                    if (!mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text('Error adding category: ${e.toString()}'),
+                        backgroundColor: Colors.red.shade700,
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Add'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentItems = _categoryPages[_categoryPage];
+    final paginatedPages = _paginateCategories(_categories, 6);
+    final currentPageIndex = _categoryPage.clamp(0, paginatedPages.length - 1);
+    final currentItems = paginatedPages[currentPageIndex];
 
     return Scaffold(
       backgroundColor: _bgColor,
@@ -260,7 +360,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: Image.asset(
                               'assets/icons/Trackly Trans.png',
                               fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => const Icon(
+                              errorBuilder: (_, _, _) => const Icon(
                                 Icons.trending_up_rounded,
                                 color: _accentPlum,
                                 size: 28,
@@ -279,7 +379,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [
                             BoxShadow(
-                              color: _accentPlum.withOpacity(0.04),
+                              color: _accentPlum.withValues(alpha: 0.04),
                               blurRadius: 20,
                               offset: const Offset(0, 8),
                             ),
@@ -301,7 +401,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     child: Image.asset(
                                       'assets/images/default_avatar.png',
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Container(
+                                      errorBuilder: (_, _, _) => Container(
                                         color: _softRowBg,
                                         child: const Icon(
                                           Icons.person_rounded,
@@ -350,7 +450,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     runSpacing: 4,
                                     children: [
                                       Text(
-                                        _name,
+                                        _isLoadingProfile ? 'Loading...' : _name,
                                         style: const TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.w800,
@@ -377,7 +477,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                             ),
                                             SizedBox(width: 5),
                                             Text(
-                                              'Employed',
+                                              'Active User',
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w700,
@@ -416,7 +516,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [
                             BoxShadow(
-                              color: _accentPlum.withOpacity(0.04),
+                              color: _accentPlum.withValues(alpha: 0.04),
                               blurRadius: 20,
                               offset: const Offset(0, 8),
                             ),
@@ -461,8 +561,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const SizedBox(height: 14),
                             _ContactTile(
                               icon: Icons.phone_outlined,
-                              label: 'PRIMARY',
-                              value: _phone,
+                              label: 'PRIMARY PHONE',
+                              value: _primaryPhone,
                               trailing: const Icon(
                                 Icons.verified_outlined,
                                 size: 20,
@@ -470,12 +570,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                             const SizedBox(height: 10),
-                            const _ContactTile(
+                            _ContactTile(
                               icon: Icons.smartphone_outlined,
-                              label: 'SECONDARY',
-                              value: '+20 102 98',
-                              trailing: Text(
-                                'Mobile',
+                              label: 'SECONDARY PHONE',
+                              value: _secondaryPhone,
+                              trailing: const Text(
+                                'Backup',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w500,
@@ -507,7 +607,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [
                             BoxShadow(
-                              color: _accentPlum.withOpacity(0.04),
+                              color: _accentPlum.withValues(alpha: 0.04),
                               blurRadius: 20,
                               offset: const Offset(0, 8),
                             ),
@@ -541,7 +641,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         ),
                                       ),
                                       child: Text(
-                                        '$_totalCategories total',
+                                        '${_categories.length} total',
                                         style: const TextStyle(
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w700,
@@ -581,71 +681,83 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             const SizedBox(height: 14),
 
-                            GridView.builder(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: currentItems.length,
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 3,
-                                    mainAxisSpacing: 10,
-                                    crossAxisSpacing: 10,
-                                    childAspectRatio: 2.15,
-                                  ),
-                              itemBuilder: (context, index) {
-                                final item = currentItems[index];
-                                return Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _softRowBg,
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 26,
-                                        height: 26,
-                                        decoration: BoxDecoration(
-                                          color: _softPillBg,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
+                            if (_isLoadingCategories)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 20),
+                                child: Center(child: CircularProgressIndicator()),
+                              )
+                            else if (currentItems.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 20),
+                                child: Text('No categories found.'),
+                              )
+                            else
+                              GridView.builder(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: currentItems.length,
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 3,
+                                      mainAxisSpacing: 10,
+                                      crossAxisSpacing: 10,
+                                      childAspectRatio: 2.15,
+                                    ),
+                                itemBuilder: (context, index) {
+                                  final cat = currentItems[index];
+                                  final icon = _iconForCategory(cat.name, cat.categoryType);
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _softRowBg,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 26,
+                                          height: 26,
+                                          decoration: BoxDecoration(
+                                            color: _softPillBg,
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            icon,
+                                            size: 14,
+                                            color: _accentPlum,
                                           ),
                                         ),
-                                        child: Icon(
-                                          item.icon,
-                                          size: 14,
-                                          color: _accentPlum,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          item.label,
-                                          maxLines: 1,
-                                          softWrap: false,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: _darkText,
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            cat.name,
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: _darkText,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
 
                             const SizedBox(height: 14),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'Page ${_categoryPage + 1} of ${_categoryPages.length}',
+                                  'Page ${currentPageIndex + 1} of ${paginatedPages.length}',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: _mutedText,
@@ -654,9 +766,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                                 Row(
                                   children: List.generate(
-                                    _categoryPages.length,
+                                    paginatedPages.length,
                                     (i) {
-                                      final active = i == _categoryPage;
+                                      final active = i == currentPageIndex;
                                       return GestureDetector(
                                         onTap: () =>
                                             setState(() => _categoryPage = i),
@@ -693,17 +805,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Center(
                         child: OutlinedButton.icon(
                           onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final navigator = Navigator.of(context);
                             try {
                               await AuthService.signOut();
-                              if (!context.mounted) return;
-                              Navigator.pushNamedAndRemoveUntil(
-                                context,
+                              if (!mounted) return;
+                              navigator.pushNamedAndRemoveUntil(
                                 '/login',
                                 (route) => false,
                               );
                             } catch (e) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              if (!mounted) return;
+                              messenger.showSnackBar(
                                 SnackBar(
                                   content: Text('Sign out failed: $e'),
                                   backgroundColor: Colors.red.shade700,
@@ -737,6 +850,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Center(
                         child: TextButton(
                           onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final navigator = Navigator.of(context);
                             final confirmed =
                                 await showDialog<bool>(
                                   context: context,
@@ -765,18 +880,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ) ??
                                 false;
-                            if (!confirmed || !context.mounted) return;
+                            if (!confirmed || !mounted) return;
                             try {
                               await AuthService.deleteAccount();
-                              if (!context.mounted) return;
-                              Navigator.pushNamedAndRemoveUntil(
-                                context,
+                              if (!mounted) return;
+                              navigator.pushNamedAndRemoveUntil(
                                 '/login',
                                 (route) => false,
                               );
                             } catch (e) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              if (!mounted) return;
+                              messenger.showSnackBar(
                                 SnackBar(
                                   content: Text('Account deletion failed: $e'),
                                   backgroundColor: Colors.red.shade700,
@@ -816,7 +930,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         borderRadius: BorderRadius.circular(999),
                         boxShadow: [
                           BoxShadow(
-                            color: _accentPlum.withOpacity(0.10),
+                            color: _accentPlum.withValues(alpha: 0.10),
                             blurRadius: 24,
                             offset: const Offset(0, 8),
                           ),
@@ -861,12 +975,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
-}
-
-class _CategoryItem {
-  const _CategoryItem({required this.label, required this.icon});
-  final String label;
-  final IconData icon;
 }
 
 class _ContactTile extends StatelessWidget {

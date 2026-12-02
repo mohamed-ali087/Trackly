@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/database_service.dart';
 
 class TracklyColors {
   static const Color plumDark = Color(0xFF3A0D2C);
@@ -31,86 +32,83 @@ class StatisticsScreen extends StatefulWidget {
 class _StatisticsScreenState extends State<StatisticsScreen> {
   TimeFilter _selectedFilter = TimeFilter.allTime;
   int _navIndex = 0;
+  bool _isLoading = true;
 
-  final Map<TimeFilter, _PeriodStats> _statsByFilter = {
-    TimeFilter.weekly: const _PeriodStats(
-      periodLabel: 'Week\n48',
-      avgWeekly: '3,250',
-      avgDelta: '-4.2%',
-      totalExpensesMain: '3,250',
-      totalExpensesCents: '.00',
-      txCount: 11,
-      expenseProgress: 0.45,
-      totalIncome: '7,000',
-      incomeDelta: '+8.4%',
-      donutPercent: '38%',
-      donutLabel: 'Food',
-      topCategoryBadge: 'Food',
-      donutRatio: 0.38,
-      pendingTotal: '4,300 EGP',
-      pendingSubtitle: 'Upcoming recurring\nexpenses',
-      pendingNote: '3 payments due\nthis week',
-      normalAmount: '1,400',
-      normalPercent: '40%',
-      weekendAmount: '1,150',
-      weekendPercent: '35%',
-      holidayAmount: '700',
-      holidayPercent: '25%',
-    ),
-    TimeFilter.monthly: const _PeriodStats(
-      periodLabel: 'Nov\n2024',
-      avgWeekly: '3,250',
-      avgDelta: '-4.2%',
-      totalExpensesMain: '13,680',
-      totalExpensesCents: '.00',
-      txCount: 42,
-      expenseProgress: 0.56,
-      totalIncome: '28,000',
-      incomeDelta: '+10.2%',
-      donutPercent: '38%',
-      donutLabel: 'Food',
-      topCategoryBadge: 'Food',
-      donutRatio: 0.38,
-      pendingTotal: '4,300 EGP',
-      pendingSubtitle: 'Upcoming recurring\nexpenses',
-      pendingNote: '3 payments due\nthis week',
-      normalAmount: '5,400',
-      normalPercent: '40%',
-      weekendAmount: '4,800',
-      weekendPercent: '35%',
-      holidayAmount: '3,480',
-      holidayPercent: '25%',
-    ),
-    TimeFilter.allTime: const _PeriodStats(
-      periodLabel: 'All\nTime',
-      avgWeekly: '3,120',
-      avgDelta: '-2.8%',
-      totalExpensesMain: '64,900',
-      totalExpensesCents: '.00',
-      txCount: 198,
-      expenseProgress: 0.68,
-      totalIncome: '142,000',
-      incomeDelta: '+12.5%',
-      donutPercent: '38%',
-      donutLabel: 'Food',
-      topCategoryBadge: 'Food',
-      donutRatio: 0.38,
-      pendingTotal: '4,300 EGP',
-      pendingSubtitle: 'Upcoming recurring\nexpenses',
-      pendingNote: '3 payments due\nthis week',
-      normalAmount: '25,960',
-      normalPercent: '40%',
-      weekendAmount: '22,715',
-      weekendPercent: '35%',
-      holidayAmount: '16,225',
-      holidayPercent: '25%',
-    ),
-  };
+  double _avgWeekly = 0.0;
+  double _totalExpenses = 0.0;
+  int _txCount = 0;
+  double _totalIncome = 0.0;
+  String _topCategory = 'Food & Dining';
+  double _topCategoryRatio = 0.0;
+  String _topCategoryPctStr = '0%';
+  double _pendingTotal = 0.0;
+  int _pendingCount = 0;
+  double _normalSpent = 0.0;
+  double _weekendSpent = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    setState(() => _isLoading = true);
+    try {
+      final String periodKey = _selectedFilter == TimeFilter.weekly
+          ? 'weekly'
+          : (_selectedFilter == TimeFilter.monthly ? 'monthly' : 'allTime');
+
+      final stats = await DatabaseService.getAnalyticsStats(periodKey);
+
+      if (!mounted) return;
+      setState(() {
+        _avgWeekly = (stats['avgWeekly'] as num?)?.toDouble() ?? 0.0;
+        _totalExpenses = (stats['totalExpenses'] as num?)?.toDouble() ?? 0.0;
+        _txCount = (stats['txCount'] as num?)?.toInt() ?? 0;
+        _totalIncome = (stats['totalIncome'] as num?)?.toDouble() ?? 0.0;
+        _topCategory = stats['topCategory'] as String? ?? 'Food';
+        _topCategoryRatio = (stats['topCategoryRatio'] as num?)?.toDouble() ?? 0.0;
+        _topCategoryPctStr = stats['topCategoryPctStr'] as String? ?? '0%';
+        _pendingTotal = (stats['pendingTotal'] as num?)?.toDouble() ?? 0.0;
+        _pendingCount = (stats['pendingCount'] as num?)?.toInt() ?? 0;
+        _normalSpent = (stats['normalSpent'] as num?)?.toDouble() ?? 0.0;
+        _weekendSpent = (stats['weekendSpent'] as num?)?.toDouble() ?? 0.0;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
+  }
+
+  void _onFilterChanged(TimeFilter filter) {
+    if (_selectedFilter == filter) return;
+    setState(() => _selectedFilter = filter);
+    _loadStats();
+  }
+
+  String _formatWhole(double value) {
+    final s = value.toStringAsFixed(0);
+    return s.replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
+    );
+  }
+
+  String get _periodLabel {
+    switch (_selectedFilter) {
+      case TimeFilter.weekly:
+        return 'This\nWeek';
+      case TimeFilter.monthly:
+        return 'This\nMonth';
+      case TimeFilter.allTime:
+        return 'All\nTime';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final stats = _statsByFilter[_selectedFilter]!;
-
     return Scaffold(
       backgroundColor: TracklyColors.bgCanvas,
       body: SafeArea(
@@ -118,23 +116,30 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           children: [
             _buildTopAppBar(),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildAnalyticsHeader(stats.periodLabel),
-                    const SizedBox(height: 14),
-                    _buildTopSummaryRow(stats),
-                    const SizedBox(height: 14),
-                    _buildNetSavingsCard(stats),
-                    const SizedBox(height: 14),
-                    _buildMiddleGrid(stats),
-                    const SizedBox(height: 14),
-                    _buildExpenseDistributionCard(stats),
-                  ],
-                ),
-              ),
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : RefreshIndicator(
+                      onRefresh: _loadStats,
+                      color: TracklyColors.plumMid,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildAnalyticsHeader(_periodLabel),
+                            const SizedBox(height: 14),
+                            _buildTopSummaryRow(),
+                            const SizedBox(height: 14),
+                            _buildNetSavingsCard(),
+                            const SizedBox(height: 14),
+                            _buildMiddleGrid(),
+                            const SizedBox(height: 14),
+                            _buildExpenseDistributionCard(),
+                          ],
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -163,7 +168,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 child: Image.asset(
                   'assets/icons/Trackly Trans.png',
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Icon(
+                  errorBuilder: (_, _, _) => const Icon(
                     Icons.trending_up_rounded,
                     color: TracklyColors.plumMid,
                     size: 24,
@@ -184,7 +189,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ),
           IconButton(
             onPressed: () {
-              Navigator.pushNamed(context, '/debts');
+              Navigator.pushNamed(context, '/debts').then((_) => _loadStats());
             },
             icon: const Icon(
               Icons.notifications_none_rounded,
@@ -201,8 +206,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   Widget _buildAnalyticsHeader(String periodLabel) {
     return Row(
       children: [
-        Flexible(
-          child: const Text(
+        const Flexible(
+          child: Text(
             'Analytics',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -255,7 +260,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   Widget _buildFilterTab(String label, TimeFilter filter) {
     final bool isSelected = _selectedFilter == filter;
     return GestureDetector(
-      onTap: () => setState(() => _selectedFilter = filter),
+      onTap: () => _onFilterChanged(filter),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -277,7 +282,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _buildTopSummaryRow(_PeriodStats stats) {
+  Widget _buildTopSummaryRow() {
+    final expenseProgress = _totalIncome > 0
+        ? (_totalExpenses / _totalIncome).clamp(0.0, 1.0)
+        : (_totalExpenses > 0 ? 1.0 : 0.0);
+
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -305,7 +314,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      stats.avgWeekly,
+                      _formatWhole(_avgWeekly),
                       style: const TextStyle(
                         color: TracklyColors.plumDark,
                         fontSize: 16.5,
@@ -326,19 +335,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   const Spacer(),
                   const SizedBox(height: 12),
                   Row(
-                    children: [
-                      const Icon(
-                        Icons.trending_down_rounded,
+                    children: const [
+                      Icon(
+                        Icons.trending_up_rounded,
                         size: 13,
                         color: TracklyColors.plumMid,
                       ),
-                      const SizedBox(width: 2),
+                      SizedBox(width: 2),
                       Flexible(
                         child: Text(
-                          stats.avgDelta,
+                          'Live',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: TracklyColors.plumMid,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -355,7 +364,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           Expanded(
             flex: 40,
             child: InkWell(
-              onTap: () => Navigator.pushNamed(context, '/history'),
+              onTap: () => Navigator.pushNamed(context, '/history').then((_) => _loadStats()),
               borderRadius: BorderRadius.circular(18),
               child: Container(
                 padding: const EdgeInsets.all(11),
@@ -393,33 +402,18 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: RichText(
-                        text: TextSpan(
-                          style: const TextStyle(fontFamily: 'Roboto'),
-                          children: [
-                            TextSpan(
-                              text: stats.totalExpensesMain,
-                              style: const TextStyle(
-                                color: TracklyColors.plumDark,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            TextSpan(
-                              text: stats.totalExpensesCents,
-                              style: const TextStyle(
-                                color: TracklyColors.textMuted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
+                      child: Text(
+                        _formatWhole(_totalExpenses),
+                        style: const TextStyle(
+                          color: TracklyColors.plumDark,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'EGP • ${stats.txCount}',
+                      'EGP • $_txCount Tx',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -431,7 +425,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     const Spacer(),
                     const SizedBox(height: 10),
                     const Text(
-                      'Transactions',
+                      'Budget Share',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -444,7 +438,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
                       child: LinearProgressIndicator(
-                        value: stats.expenseProgress,
+                        value: expenseProgress,
                         minHeight: 5,
                         backgroundColor: TracklyColors.roseSoft,
                         valueColor: const AlwaysStoppedAnimation<Color>(
@@ -492,7 +486,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      stats.totalIncome,
+                      _formatWhole(_totalIncome),
                       style: const TextStyle(
                         color: TracklyColors.plumDark,
                         fontSize: 18,
@@ -513,19 +507,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   const Spacer(),
                   const SizedBox(height: 12),
                   Row(
-                    children: [
-                      const Icon(
+                    children: const [
+                      Icon(
                         Icons.trending_up_rounded,
                         size: 13,
                         color: TracklyColors.plumMid,
                       ),
-                      const SizedBox(width: 3),
+                      SizedBox(width: 3),
                       Flexible(
                         child: Text(
-                          stats.incomeDelta,
+                          'Recorded',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: TracklyColors.plumMid,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -543,10 +537,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _buildNetSavingsCard(_PeriodStats stats) {
-    final incomeVal = double.tryParse(stats.totalIncome.replaceAll(',', '')) ?? 0.0;
-    final expenseVal = double.tryParse(stats.totalExpensesMain.replaceAll(',', '')) ?? 0.0;
-    final netVal = incomeVal - expenseVal;
+  Widget _buildNetSavingsCard() {
+    final netVal = _totalIncome - _totalExpenses;
 
     return _CardContainer(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -577,7 +569,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${netVal >= 0 ? "+" : ""}${netVal.toStringAsFixed(0)} EGP',
+                    '${netVal >= 0 ? "+" : ""}${_formatWhole(netVal)} EGP',
                     style: TextStyle(
                       color: netVal >= 0 ? const Color(0xFF1E8E54) : const Color(0xFFC62828),
                       fontSize: 18,
@@ -595,7 +587,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Text(
-              'Logical Balance',
+              'Net Ledger',
               style: TextStyle(
                 color: TracklyColors.plumMid,
                 fontSize: 11,
@@ -608,7 +600,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _buildMiddleGrid(_PeriodStats stats) {
+  Widget _buildMiddleGrid() {
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -622,8 +614,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 children: [
                   Row(
                     children: [
-                      Flexible(
-                        child: const Text(
+                      const Flexible(
+                        child: Text(
                           'Top Category',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -645,7 +637,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          stats.topCategoryBadge,
+                          _topCategory,
                           style: const TextStyle(
                             color: TracklyColors.plumMid,
                             fontSize: 11,
@@ -662,13 +654,13 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       height: 112,
                       child: CustomPaint(
                         painter: _TopCategoryDonutPainter(
-                          ratio: stats.donutRatio,
+                          ratio: _topCategoryRatio,
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              stats.donutPercent,
+                              _topCategoryPctStr,
                               style: const TextStyle(
                                 color: TracklyColors.plumDark,
                                 fontSize: 19,
@@ -676,7 +668,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                               ),
                             ),
                             Text(
-                              stats.donutLabel,
+                              _topCategory,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: TracklyColors.textMuted,
                                 fontSize: 11.5,
@@ -696,7 +690,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           Expanded(
             flex: 50,
             child: InkWell(
-              onTap: () => Navigator.pushNamed(context, '/debts'),
+              onTap: () => Navigator.pushNamed(context, '/debts').then((_) => _loadStats()),
               borderRadius: BorderRadius.circular(18),
               child: _CardContainer(
                 padding: const EdgeInsets.all(14),
@@ -715,7 +709,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      stats.pendingTotal,
+                      '${_formatWhole(_pendingTotal)} EGP',
                       style: const TextStyle(
                         color: TracklyColors.plumMid,
                         fontSize: 18,
@@ -724,7 +718,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      stats.pendingSubtitle,
+                      'Upcoming debts &\nopen bills',
                       style: const TextStyle(
                         color: TracklyColors.textMuted,
                         fontSize: 12,
@@ -753,7 +747,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              stats.pendingNote,
+                              '$_pendingCount active item${_pendingCount == 1 ? '' : 's'}',
                               style: const TextStyle(
                                 color: TracklyColors.plumDark,
                                 fontSize: 11.5,
@@ -775,15 +769,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  Widget _buildExpenseDistributionCard(_PeriodStats stats) {
+  Widget _buildExpenseDistributionCard() {
+    final total = _normalSpent + _weekendSpent;
+    final normalPct = total > 0 ? '${((_normalSpent / total) * 100).toStringAsFixed(0)}%' : '0%';
+    final weekendPct = total > 0 ? '${((_weekendSpent / total) * 100).toStringAsFixed(0)}%' : '0%';
+
     return _CardContainer(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: [
-              const Flexible(
+            children: const [
+              Flexible(
                 child: Text(
                   'Expense Distribution',
                   maxLines: 1,
@@ -795,14 +793,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              const CircleAvatar(
+              SizedBox(width: 8),
+              CircleAvatar(
                 radius: 4.5,
                 backgroundColor: TracklyColors.plumMid,
               ),
-              const SizedBox(width: 5),
-              const Text(
-                'Peak',
+              SizedBox(width: 5),
+              Text(
+                'Live Breakdown',
                 style: TextStyle(
                   color: TracklyColors.textMuted,
                   fontSize: 12,
@@ -813,7 +811,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ),
           const SizedBox(height: 3),
           const Text(
-            'Daily behavior & frequency impact',
+            'Weekday vs. Weekend spending pattern',
             style: TextStyle(
               color: TracklyColors.textMuted,
               fontSize: 12.5,
@@ -832,25 +830,18 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 _VerticalColumnBarItem(
-                  amount: stats.normalAmount,
+                  amount: _formatWhole(_normalSpent),
                   barColor: TracklyColors.taupeBar,
                   barHeight: 44,
-                  label: 'Normal',
-                  percent: stats.normalPercent,
+                  label: 'Weekdays',
+                  percent: normalPct,
                 ),
                 _VerticalColumnBarItem(
-                  amount: stats.weekendAmount,
+                  amount: _formatWhole(_weekendSpent),
                   barColor: TracklyColors.goldAccent,
                   barHeight: 48,
                   label: 'Weekends',
-                  percent: stats.weekendPercent,
-                ),
-                _VerticalColumnBarItem(
-                  amount: stats.holidayAmount,
-                  barColor: TracklyColors.plumDeep,
-                  barHeight: 44,
-                  label: 'Holidays',
-                  percent: stats.holidayPercent,
+                  percent: weekendPct,
                 ),
               ],
             ),
@@ -1021,7 +1012,7 @@ class _CardContainer extends StatelessWidget {
         border: Border.all(color: TracklyColors.roseSoft),
         boxShadow: [
           BoxShadow(
-            color: TracklyColors.plumDark.withOpacity(0.04),
+            color: TracklyColors.plumDark.withValues(alpha: 0.04),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -1032,56 +1023,6 @@ class _CardContainer extends StatelessWidget {
   }
 }
 
-class _PeriodStats {
-  final String periodLabel;
-  final String avgWeekly;
-  final String avgDelta;
-  final String totalExpensesMain;
-  final String totalExpensesCents;
-  final int txCount;
-  final double expenseProgress;
-  final String totalIncome;
-  final String incomeDelta;
-  final String donutPercent;
-  final String donutLabel;
-  final String topCategoryBadge;
-  final double donutRatio;
-  final String pendingTotal;
-  final String pendingSubtitle;
-  final String pendingNote;
-  final String normalAmount;
-  final String normalPercent;
-  final String weekendAmount;
-  final String weekendPercent;
-  final String holidayAmount;
-  final String holidayPercent;
-
-  const _PeriodStats({
-    required this.periodLabel,
-    required this.avgWeekly,
-    required this.avgDelta,
-    required this.totalExpensesMain,
-    required this.totalExpensesCents,
-    required this.txCount,
-    required this.expenseProgress,
-    required this.totalIncome,
-    required this.incomeDelta,
-    required this.donutPercent,
-    required this.donutLabel,
-    required this.topCategoryBadge,
-    required this.donutRatio,
-    required this.pendingTotal,
-    required this.pendingSubtitle,
-    required this.pendingNote,
-    required this.normalAmount,
-    required this.normalPercent,
-    required this.weekendAmount,
-    required this.weekendPercent,
-    required this.holidayAmount,
-    required this.holidayPercent,
-  });
-}
-
 class _TopCategoryDonutPainter extends CustomPainter {
   final double ratio;
 
@@ -1089,6 +1030,7 @@ class _TopCategoryDonutPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final effectiveRatio = ratio <= 0 ? 0.05 : ratio;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 14;
@@ -1097,10 +1039,10 @@ class _TopCategoryDonutPainter extends CustomPainter {
     final radius = (size.width - 14) / 2;
 
     paint.color = TracklyColors.plumMid;
-    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), 0, ratio * 6.28, false, paint);
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), 0, effectiveRatio * 6.28, false, paint);
 
-    paint.color = TracklyColors.goldAccent;
-    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), ratio * 6.28, (1 - ratio) * 6.28, false, paint);
+    paint.color = TracklyColors.rosePill;
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), effectiveRatio * 6.28, (1 - effectiveRatio) * 6.28, false, paint);
   }
 
   @override

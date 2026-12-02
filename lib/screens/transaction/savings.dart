@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../models/transaction_model.dart';
+import '../../services/database_service.dart';
 
 class SavingsScreen extends StatefulWidget {
   const SavingsScreen({super.key});
@@ -19,40 +21,33 @@ class _SavingsScreenState extends State<SavingsScreen> {
   static const Color _roseChip = Color(0xFFF6D3EA);
   static const Color _dangerRed = Color(0xFFD9383A);
 
-  double _totalSavings = 15000.00;
-  double _monthlyAdded = 2500.00;
-  final int _activeVaults = 4;
+  double _totalSavings = 0.0;
+  double _monthlyAdded = 0.0;
+  List<TransactionModel> _activities = [];
+  bool _isLoading = true;
 
-  final List<_SavingsActivityEntry> _activities = [
-    const _SavingsActivityEntry(
-      title: 'Emergency Fund',
-      subtitle: 'Today • Internal\nAllocation',
-      amountText: '+1,500.00',
-      isPositive: true,
-      icon: Icons.savings_outlined,
-    ),
-    const _SavingsActivityEntry(
-      title: 'Annual Vacation Goal',
-      subtitle: 'Nov 20 • Stash Auto-\ntransfer',
-      amountText: '+1,000.00',
-      isPositive: true,
-      icon: Icons.flight_takeoff_rounded,
-    ),
-    const _SavingsActivityEntry(
-      title: 'Return to Available',
-      subtitle: 'Nov 18 • Tech\nMaintenance',
-      amountText: '-500.00',
-      isPositive: false,
-      icon: Icons.account_balance_wallet_outlined,
-    ),
-    const _SavingsActivityEntry(
-      title: 'Gadget Vault',
-      subtitle: 'Nov 12 • Smart\nAllocation',
-      amountText: '+500.00',
-      isPositive: true,
-      icon: Icons.savings_outlined,
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadSavings();
+  }
+
+  Future<void> _loadSavings() async {
+    setState(() => _isLoading = true);
+    try {
+      final summary = await DatabaseService.getSavingsSummary();
+      if (mounted) {
+        setState(() {
+          _totalSavings = (summary['total'] as num?)?.toDouble() ?? 0.0;
+          _monthlyAdded = (summary['monthlyAdded'] as num?)?.toDouble() ?? 0.0;
+          _activities = (summary['history'] as List<TransactionModel>?) ?? [];
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
 
   String _formatMoney(double value) {
     final isWhole = value == value.roundToDouble();
@@ -65,25 +60,31 @@ class _SavingsScreenState extends State<SavingsScreen> {
     return isWhole ? '$intPart.00' : '$intPart.${parts[1]}';
   }
 
-  void _addSavingsAmount(double amount, {String source = 'Quick Stash'}) {
+  Future<void> _addSavingsAmount(double amount, {String source = 'Quick Stash'}) async {
     if (amount <= 0) return;
-    setState(() {
-      _totalSavings += amount;
-      _monthlyAdded += amount;
-      _activities.insert(
-        0,
-        _SavingsActivityEntry(
-          title: 'Emergency Fund',
-          subtitle: 'Just now • $source',
-          amountText: '+${_formatMoney(amount)}',
-          isPositive: true,
-          icon: Icons.savings_outlined,
+    try {
+      await DatabaseService.addSavingsTransaction(
+        amount: amount,
+        isDeposit: true,
+        note: source,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Successfully added ${amount.toStringAsFixed(2)} EGP to Savings!')),
+      );
+      _loadSavings();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to update savings: ${e.toString()}'),
+          backgroundColor: Colors.red.shade700,
         ),
       );
-    });
+    }
   }
 
-  void _withdrawSavingsAmount(double amount) {
+  Future<void> _withdrawSavingsAmount(double amount) async {
     if (amount <= 0 || amount > _totalSavings) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -92,19 +93,26 @@ class _SavingsScreenState extends State<SavingsScreen> {
       );
       return;
     }
-    setState(() {
-      _totalSavings -= amount;
-      _activities.insert(
-        0,
-        _SavingsActivityEntry(
-          title: 'Return to Available',
-          subtitle: 'Just now • Withdraw',
-          amountText: '-${_formatMoney(amount)}',
-          isPositive: false,
-          icon: Icons.account_balance_wallet_outlined,
+    try {
+      await DatabaseService.addSavingsTransaction(
+        amount: amount,
+        isDeposit: false,
+        note: 'Withdrawal',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Withdrawn ${amount.toStringAsFixed(2)} EGP to wallet!')),
+      );
+      _loadSavings();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to withdraw savings: ${e.toString()}'),
+          backgroundColor: Colors.red.shade700,
         ),
       );
-    });
+    }
   }
 
   Future<void> _openAmountDialog({required bool isDeposit}) async {
@@ -304,16 +312,16 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
-                  children: [
-                    const Icon(
+                  children: const [
+                    Icon(
                       Icons.lock_outline_rounded,
                       size: 13,
                       color: _goldAccent,
                     ),
-                    const SizedBox(width: 4),
+                    SizedBox(width: 4),
                     Text(
-                      '$_activeVaults Vaults',
-                      style: const TextStyle(
+                      'Live Vault',
+                      style: TextStyle(
                         color: Colors.white,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -521,98 +529,129 @@ class _SavingsScreenState extends State<SavingsScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _borderSoft),
-            boxShadow: [
-              BoxShadow(
-                color: _plumDark.withValues(alpha: 0.03),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            children: List.generate(_activities.length, (index) {
-              final act = _activities[index];
-              final isLast = index == _activities.length - 1;
-              final amountColor = act.isPositive ? _plumMid : _dangerRed;
-
-              return Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 13,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: act.isPositive
-                                ? _rosePill
-                                : const Color(0xFFFDECEA),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            act.icon,
-                            size: 20,
-                            color: act.isPositive ? _plumDeep : _dangerRed,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                act.title,
-                                style: const TextStyle(
-                                  color: _plumDark,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                act.subtitle.replaceAll('\n', ' '),
-                                style: const TextStyle(
-                                  color: _mutedText,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          '${act.amountText} EGP',
-                          style: TextStyle(
-                            color: amountColor,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
+        if (_isLoading)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_activities.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _borderSoft),
+            ),
+            child: const Column(
+              children: [
+                Icon(Icons.savings_outlined, size: 40, color: _mutedText),
+                SizedBox(height: 8),
+                Text(
+                  'No savings activity recorded yet',
+                  style: TextStyle(
+                    color: _mutedText,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
-                  if (!isLast)
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      indent: 72,
-                      endIndent: 16,
-                      color: _borderSoft,
+                ),
+              ],
+            ),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _borderSoft),
+              boxShadow: [
+                BoxShadow(
+                  color: _plumDark.withValues(alpha: 0.03),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              children: List.generate(_activities.length, (index) {
+                final act = _activities[index];
+                final isPositive = act.amount > 0;
+                final isLast = index == _activities.length - 1;
+                final amountColor = isPositive ? _plumMid : _dangerRed;
+
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 13,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: isPositive
+                                  ? _rosePill
+                                  : const Color(0xFFFDECEA),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              isPositive ? Icons.savings_outlined : Icons.account_balance_wallet_outlined,
+                              size: 20,
+                              color: isPositive ? _plumDeep : _dangerRed,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  act.note ?? (isPositive ? 'Savings Stash' : 'Savings Withdrawal'),
+                                  style: const TextStyle(
+                                    color: _plumDark,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${act.occurredAt.day}/${act.occurredAt.month}/${act.occurredAt.year}',
+                                  style: const TextStyle(
+                                    color: _mutedText,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '${isPositive ? '+' : ''}${_formatMoney(act.amount)} EGP',
+                            style: TextStyle(
+                              color: amountColor,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                ],
-              );
-            }),
+                    if (!isLast)
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        indent: 72,
+                        endIndent: 16,
+                        color: _borderSoft,
+                      ),
+                  ],
+                );
+              }),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -626,21 +665,26 @@ class _SavingsScreenState extends State<SavingsScreen> {
           children: [
             _buildBrandHeader(),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildScreenSubBar(context),
-                    const SizedBox(height: 16),
-                    _buildBalanceHeroCard(),
-                    const SizedBox(height: 14),
-                    _buildActionButtonsRow(),
-                    const SizedBox(height: 14),
-                    _buildQuickStashSection(),
-                    const SizedBox(height: 20),
-                    _buildActivitiesSection(),
-                  ],
+              child: RefreshIndicator(
+                onRefresh: _loadSavings,
+                color: _plumMid,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildScreenSubBar(context),
+                      const SizedBox(height: 16),
+                      _buildBalanceHeroCard(),
+                      const SizedBox(height: 14),
+                      _buildActionButtonsRow(),
+                      const SizedBox(height: 14),
+                      _buildQuickStashSection(),
+                      const SizedBox(height: 20),
+                      _buildActivitiesSection(),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -650,20 +694,3 @@ class _SavingsScreenState extends State<SavingsScreen> {
     );
   }
 }
-
-class _SavingsActivityEntry {
-  final String title;
-  final String subtitle;
-  final String amountText;
-  final bool isPositive;
-  final IconData icon;
-
-  const _SavingsActivityEntry({
-    required this.title,
-    required this.subtitle,
-    required this.amountText,
-    required this.isPositive,
-    required this.icon,
-  });
-}
-
