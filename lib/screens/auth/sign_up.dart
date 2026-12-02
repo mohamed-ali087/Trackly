@@ -292,8 +292,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             ),
                             validator: (v) {
                               final value = v?.trim() ?? '';
-                              if (value.isEmpty)
+                              if (value.isEmpty) {
                                 return 'Please enter your email';
+                              }
                               if (!value.contains('@') ||
                                   !value.contains('.')) {
                                 return 'Enter a valid email';

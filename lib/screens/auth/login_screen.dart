@@ -197,7 +197,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Image.asset(
                       'assets/icons/Trackly Trans.png',
                       fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Icon(
+                      errorBuilder: (_, _, _) => const Icon(
                         Icons.trending_up_rounded,
                         color: _primaryPlum,
                         size: 34,

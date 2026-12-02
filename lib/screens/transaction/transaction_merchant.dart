@@ -417,7 +417,7 @@ class _AddTransactionMerchantScreenState
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton.icon(
-                  onPressed: _handleConfirm,
+                  onPressed: _isSubmitting ? null : _handleConfirm,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _primaryPlum,
                     foregroundColor: Colors.white,
@@ -426,14 +426,25 @@ class _AddTransactionMerchantScreenState
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: const Icon(Icons.check_circle_rounded, size: 20),
-                  label: const Text(
-                    'Confirm Transaction',
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  icon: _isSubmitting
+                      ? const SizedBox.shrink()
+                      : const Icon(Icons.check_circle_rounded, size: 20),
+                  label: _isSubmitting
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Confirm Transaction',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -494,9 +505,9 @@ class _AddTransactionMerchantScreenState
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.5,
                   ),
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     hintText: '0.00',
-                    hintStyle: const TextStyle(
+                    hintStyle: TextStyle(
                       color: _darkText,
                       fontSize: 34,
                       fontWeight: FontWeight.w900,

@@ -29,6 +29,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   }
 
   Future<void> _loadHistory() async {
+    setState(() => _isLoading = true);
     try {
       final list = await DatabaseService.getTransactions(limit: 50);
       if (mounted) {
@@ -89,73 +90,78 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                             style: TextStyle(color: _mutedText, fontSize: 15),
                           ),
                         )
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                          itemCount: _transactions.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final tx = _transactions[index];
-                            final isIncome = tx.txType == 'income';
-                            final title = tx.merchantName ?? tx.counterpartyName ?? tx.categoryName ?? 'Transaction';
-                            final timeStr = '${tx.occurredAt.hour.toString().padLeft(2, '0')}:${tx.occurredAt.minute.toString().padLeft(2, '0')}';
+                      : RefreshIndicator(
+                          onRefresh: _loadHistory,
+                          color: _plumDeep,
+                          child: ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                            itemCount: _transactions.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final tx = _transactions[index];
+                              final isIncome = tx.txType == 'income';
+                              final title = tx.merchantName ?? tx.counterpartyName ?? tx.categoryName ?? 'Transaction';
+                              final timeStr = '${tx.occurredAt.hour.toString().padLeft(2, '0')}:${tx.occurredAt.minute.toString().padLeft(2, '0')}';
 
-                            return Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: _borderSoft),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    decoration: BoxDecoration(
-                                      color: _roseTint,
-                                      borderRadius: BorderRadius.circular(12),
+                              return Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: _borderSoft),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: _roseTint,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Icon(
+                                        isIncome ? Icons.south_rounded : Icons.shopping_bag_outlined,
+                                        color: _plumDeep,
+                                      ),
                                     ),
-                                    child: Icon(
-                                      isIncome ? Icons.south_rounded : Icons.shopping_bag_outlined,
-                                      color: _plumDeep,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          title,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            color: _plumDark,
-                                            fontSize: 14.5,
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            title,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              color: _plumDark,
+                                              fontSize: 14.5,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '$timeStr • ${tx.txType}',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: _mutedText,
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${tx.occurredAt.day}/${tx.occurredAt.month} $timeStr • ${tx.txType}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: _mutedText,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    '${isIncome ? '+' : '-'}${tx.amount.toStringAsFixed(2)} EGP',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14.5,
-                                      color: isIncome ? _greenText : _plumDark,
+                                    Text(
+                                      '${isIncome ? '+' : '-'}${tx.amount.toStringAsFixed(2)} EGP',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14.5,
+                                        color: isIncome ? _greenText : _plumDark,
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                         ),
             ),
           ],
