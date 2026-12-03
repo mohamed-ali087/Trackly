@@ -26,7 +26,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   static const Color _bgColor = Color(0xFFFCF7F9);
   static const Color _primaryPlum = Color(0xFF6B1D4C);
-  static const Color _softBadgeBg = Color(0xFFF6E4EE);
   static const Color _darkText = Color(0xFF331126);
   static const Color _mutedText = Color(0xFF7D6372);
   static const Color _inputFill = Color(0xFFF9EDF2);
@@ -48,12 +47,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
     final mm = date.month.toString().padLeft(2, '0');
     final dd = date.day.toString().padLeft(2, '0');
     final yyyy = date.year.toString();
-    return '\$mm / $dd / $yyyy';
+    return '$mm / $dd / $yyyy';
   }
 
   Future<void> _pickDateOfBirth() async {
     final now = DateTime.now();
-    final initialDate = _selectedDob ?? DateTime(now.year - 20, now.month, now.day);
+    final initialDate =
+        _selectedDob ?? DateTime(now.year - 20, now.month, now.day);
 
     final picked = await showDatePicker(
       context: context,
@@ -82,6 +82,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
     }
   }
 
+  void _navigateToLogin() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(context, '/login');
+    }
+  }
+
   Future<void> _handleMockSignUp() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -90,7 +98,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    Navigator.pushReplacementNamed(context, '/statistics');
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Account created successfully. Please log in.'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+
+    _navigateToLogin();
   }
 
   @override
@@ -157,10 +172,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   const SizedBox(height: 4),
                   const Text(
                     'Start tracking your financial journey',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: _mutedText,
-                    ),
+                    style: TextStyle(fontSize: 13.5, color: _mutedText),
                   ),
                   const SizedBox(height: 20),
                   Container(
@@ -182,6 +194,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
                                 child: Column(
@@ -191,9 +204,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     const SizedBox(height: 6),
                                     TextFormField(
                                       controller: _firstNameController,
+                                      textCapitalization:
+                                          TextCapitalization.words,
+                                      autofillHints: const [
+                                        AutofillHints.givenName,
+                                      ],
                                       textInputAction: TextInputAction.next,
-                                      style: const TextStyle(color: _darkText, fontSize: 14),
-                                      decoration: _inputDecoration(hint: 'Omar'),
+                                      style: const TextStyle(
+                                        color: _darkText,
+                                        fontSize: 14,
+                                      ),
+                                      decoration: _inputDecoration(
+                                        hint: 'Omar',
+                                      ),
                                       validator: (v) {
                                         if (v == null || v.trim().isEmpty) {
                                           return 'Required';
@@ -213,9 +236,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     const SizedBox(height: 6),
                                     TextFormField(
                                       controller: _lastNameController,
+                                      textCapitalization:
+                                          TextCapitalization.words,
+                                      autofillHints: const [
+                                        AutofillHints.familyName,
+                                      ],
                                       textInputAction: TextInputAction.next,
-                                      style: const TextStyle(color: _darkText, fontSize: 14),
-                                      decoration: _inputDecoration(hint: 'Mansour'),
+                                      style: const TextStyle(
+                                        color: _darkText,
+                                        fontSize: 14,
+                                      ),
+                                      decoration: _inputDecoration(
+                                        hint: 'Mansour',
+                                      ),
                                       validator: (v) {
                                         if (v == null || v.trim().isEmpty) {
                                           return 'Required';
@@ -234,8 +267,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           TextFormField(
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
                             textInputAction: TextInputAction.next,
-                            style: const TextStyle(color: _darkText, fontSize: 14),
+                            style: const TextStyle(
+                              color: _darkText,
+                              fontSize: 14,
+                            ),
                             decoration: _inputDecoration(
                               hint: 'omar@example.com',
                               prefixIcon: const Icon(
@@ -246,8 +283,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             ),
                             validator: (v) {
                               final value = v?.trim() ?? '';
-                              if (value.isEmpty) return 'Please enter your email';
-                              if (!value.contains('@') || !value.contains('.')) {
+                              if (value.isEmpty) {
+                                return 'Please enter your email';
+                              }
+                              final emailRegex = RegExp(
+                                r'^[\w\-.]+@([\w\-]+\.)+[\w\-]{2,4}$',
+                              );
+                              if (!emailRegex.hasMatch(value)) {
                                 return 'Enter a valid email';
                               }
                               return null;
@@ -265,20 +307,43 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     const SizedBox(height: 6),
                                     TextFormField(
                                       controller: _usernameController,
+                                      autofillHints: const [
+                                        AutofillHints.newUsername,
+                                      ],
                                       textInputAction: TextInputAction.next,
-                                      style: const TextStyle(color: _darkText, fontSize: 14),
+                                      style: const TextStyle(
+                                        color: _darkText,
+                                        fontSize: 14,
+                                      ),
                                       decoration: _inputDecoration(
                                         hint: 'omarmansour',
-                                        prefixText: '@ ',
-                                        prefixStyle: const TextStyle(
-                                          color: _mutedText,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 14,
+                                        prefixIcon: const Padding(
+                                          padding: EdgeInsets.only(
+                                            left: 14,
+                                            right: 6,
+                                          ),
+                                          child: Text(
+                                            '@',
+                                            style: TextStyle(
+                                              color: _mutedText,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 14,
+                                            ),
+                                          ),
                                         ),
+                                        prefixIconConstraints:
+                                            const BoxConstraints(
+                                              minWidth: 0,
+                                              minHeight: 0,
+                                            ),
                                       ),
                                       validator: (v) {
-                                        if (v == null || v.trim().isEmpty) {
+                                        final value = v?.trim() ?? '';
+                                        if (value.isEmpty) {
                                           return 'Required';
+                                        }
+                                        if (value.contains(' ')) {
+                                          return 'No spaces';
                                         }
                                         return null;
                                       },
@@ -296,14 +361,24 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     TextFormField(
                                       controller: _phoneController,
                                       keyboardType: TextInputType.phone,
+                                      autofillHints: const [
+                                        AutofillHints.telephoneNumber,
+                                      ],
                                       textInputAction: TextInputAction.next,
-                                      style: const TextStyle(color: _darkText, fontSize: 14),
+                                      style: const TextStyle(
+                                        color: _darkText,
+                                        fontSize: 14,
+                                      ),
                                       decoration: _inputDecoration(
                                         hint: '+20 100 123 4567',
                                       ),
                                       validator: (v) {
-                                        if (v == null || v.trim().isEmpty) {
+                                        final value = v?.trim() ?? '';
+                                        if (value.isEmpty) {
                                           return 'Required';
+                                        }
+                                        if (value.length < 8) {
+                                          return 'Invalid phone';
                                         }
                                         return null;
                                       },
@@ -326,8 +401,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     TextFormField(
                                       controller: _passwordController,
                                       obscureText: _obscurePassword,
+                                      autofillHints: const [
+                                        AutofillHints.newPassword,
+                                      ],
                                       textInputAction: TextInputAction.next,
-                                      style: const TextStyle(color: _darkText, fontSize: 14),
+                                      style: const TextStyle(
+                                        color: _darkText,
+                                        fontSize: 14,
+                                      ),
                                       decoration: _inputDecoration(
                                         hint: '••••••••',
                                         suffixIcon: IconButton(
@@ -342,7 +423,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                           ),
                                           onPressed: () {
                                             setState(() {
-                                              _obscurePassword = !_obscurePassword;
+                                              _obscurePassword =
+                                                  !_obscurePassword;
                                             });
                                           },
                                         ),
@@ -367,8 +449,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     TextFormField(
                                       controller: _confirmPasswordController,
                                       obscureText: _obscureConfirmPassword,
+                                      autofillHints: const [
+                                        AutofillHints.newPassword,
+                                      ],
                                       textInputAction: TextInputAction.done,
-                                      style: const TextStyle(color: _darkText, fontSize: 14),
+                                      style: const TextStyle(
+                                        color: _darkText,
+                                        fontSize: 14,
+                                      ),
                                       decoration: _inputDecoration(
                                         hint: '••••••••',
                                         suffixIcon: IconButton(
@@ -384,7 +472,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                           onPressed: () {
                                             setState(() {
                                               _obscureConfirmPassword =
-                                              !_obscureConfirmPassword;
+                                                  !_obscureConfirmPassword;
                                             });
                                           },
                                         ),
@@ -408,7 +496,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             controller: _dobController,
                             readOnly: true,
                             onTap: _pickDateOfBirth,
-                            style: const TextStyle(color: _darkText, fontSize: 14),
+                            style: const TextStyle(
+                              color: _darkText,
+                              fontSize: 14,
+                            ),
                             decoration: _inputDecoration(
                               hint: '09 / 18 / 1996',
                               suffixIcon: const Icon(
@@ -428,42 +519,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _softBadgeBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Icon(
-                          Icons.account_balance_wallet_outlined,
-                          size: 16,
-                          color: _primaryPlum,
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'Starting balance: ',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: _darkText,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        Text(
-                          '0.00 EGP',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: _primaryPlum,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   SizedBox(
                     width: double.infinity,
                     height: 52,
@@ -479,27 +535,27 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       ),
                       child: _isLoading
                           ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: Colors.white,
-                        ),
-                      )
-                          : Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Text(
-                            'Sign up',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Sign up',
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Icon(Icons.arrow_forward_rounded, size: 19),
+                              ],
                             ),
-                          ),
-                          SizedBox(width: 8),
-                          Icon(Icons.arrow_forward_rounded, size: 19),
-                        ],
-                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -508,19 +564,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     children: [
                       const Text(
                         'Already have an account? ',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: _mutedText,
-                        ),
+                        style: TextStyle(fontSize: 13.5, color: _mutedText),
                       ),
                       GestureDetector(
-                        onTap: () {
-                          if (Navigator.canPop(context)) {
-                            Navigator.pop(context);
-                          } else {
-                            Navigator.pushReplacementNamed(context, '/login');
-                          }
-                        },
+                        onTap: _navigateToLogin,
                         child: const Text(
                           'Log in',
                           style: TextStyle(
@@ -555,8 +602,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   InputDecoration _inputDecoration({
     required String hint,
     Widget? prefixIcon,
-    String? prefixText,
-    TextStyle? prefixStyle,
+    BoxConstraints? prefixIconConstraints,
     Widget? suffixIcon,
   }) {
     return InputDecoration(
@@ -566,14 +612,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
         fontSize: 13.5,
       ),
       prefixIcon: prefixIcon,
-      prefixText: prefixText,
-      prefixStyle: prefixStyle,
+      prefixIconConstraints: prefixIconConstraints,
       suffixIcon: suffixIcon == null
           ? null
           : Padding(
-        padding: const EdgeInsets.only(right: 10),
-        child: suffixIcon,
-      ),
+              padding: const EdgeInsets.only(right: 10),
+              child: suffixIcon,
+            ),
       suffixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 28),
       filled: true,
       fillColor: _inputFill,

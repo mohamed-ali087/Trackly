@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
 import 'screens/dashboard/dashboard_screen.dart';
-import 'screens/transaction/debts_bills.dart';
+import 'screens/transaction/debts.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/transaction/savings.dart';
 import 'screens/auth/sign_up.dart';
 import 'screens/analytics/statistics_screen.dart';
-import 'screens/transaction/transaction_history.dart';
+import 'screens/transaction/transaction_history.dart' hide TracklyColors;
 import 'screens/transaction/transaction_merchant.dart';
 import 'screens/transaction/transaction_person.dart';
 
@@ -40,7 +40,7 @@ class TracklyApp extends StatelessWidget {
         '/dashboard': (_) => const TracklyShell(initialIndex: 1),
         '/statistics': (_) => const TracklyShell(initialIndex: 0),
         '/profile': (_) => const TracklyShell(initialIndex: 2),
-        '/debts': (_) => const DebtsBillsScreen(),
+        '/debts': (_) => const DebtsScreen(),
         '/savings': (_) => const SavingsScreen(),
         '/history': (_) => const TransactionHistoryScreen(),
         '/add-transaction': (_) => const AddTransactionMerchantScreen(),
@@ -83,10 +83,7 @@ class _TracklyShellState extends State<TracklyShell> {
 
     return Scaffold(
       backgroundColor: TracklyColors.bgCanvas,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: screens,
-      ),
+      body: IndexedStack(index: _currentIndex, children: screens),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(

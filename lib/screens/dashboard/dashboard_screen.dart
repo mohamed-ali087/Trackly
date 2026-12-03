@@ -20,6 +20,69 @@ class _DashboardScreenState extends State<DashboardScreen> {
   static const Color _mutedText = Color(0xFF7D6372);
   static const Color _softPink = Color(0xFFF9E6F0);
 
+  final List<_ActivityItem> _recentActivities = const [
+    _ActivityItem(
+      name: 'Supermarket Grocery',
+      amount: 450.00,
+      isIncome: false,
+      category: 'Groceries',
+      txType: 'Card',
+      timeLabel: 'Today, 11:30 AM',
+      icon: Icons.shopping_cart_outlined,
+      iconBg: _softPink,
+      iconColor: _accentPlum,
+    ),
+    _ActivityItem(
+      name: 'Freelance Payout',
+      amount: 4200.00,
+      isIncome: true,
+      category: 'Income',
+      txType: 'Transfer',
+      timeLabel: 'Yesterday',
+      icon: Icons.south_west_rounded,
+      iconBg: Color(0xFFE7F6EE),
+      iconColor: Color(0xFF1E8E54),
+    ),
+    _ActivityItem(
+      name: 'Starbucks Coffee',
+      amount: 95.00,
+      isIncome: false,
+      category: 'Food & Drink',
+      txType: 'Cash',
+      timeLabel: '24 Oct',
+      icon: Icons.local_cafe_outlined,
+      iconBg: _softPink,
+      iconColor: _accentPlum,
+    ),
+  ];
+
+  void _openAnalyticsWeekly() {
+    Navigator.pushNamed(
+      context,
+      '/statistics',
+      arguments: const {'initialTab': 'Weekly', 'period': 'weekly'},
+    );
+  }
+
+  void _openHistory() {
+    Navigator.pushNamed(
+      context,
+      '/history',
+      arguments: _recentActivities
+          .map(
+            (item) => {
+              'name': item.name,
+              'amount': item.amount,
+              'sign': item.isIncome ? '+' : '-',
+              'category': item.category,
+              'tx_type': item.txType,
+              'time': item.timeLabel,
+            },
+          )
+          .toList(),
+    );
+  }
+
   void _onBottomNavTap(int index) {
     if (index == 1) {
       setState(() => _selectedNavIndex = 1);
@@ -42,7 +105,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Stack(
           children: [
             SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(18, 12, 18, widget.embedInShell ? 28 : 110),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                12,
+                18,
+                widget.embedInShell ? 28 : 110,
+              ),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
@@ -147,9 +215,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ],
                             ),
                             child: IconButton(
-                              onPressed: () {
-                                Navigator.pushNamed(context, '/history');
-                              },
+                              onPressed: _openHistory,
                               icon: const Icon(
                                 Icons.history_rounded,
                                 size: 19,
@@ -272,7 +338,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               height: 48,
                               child: ElevatedButton.icon(
                                 onPressed: () {
-                                  Navigator.pushNamed(context, '/add-transaction');
+                                  Navigator.pushNamed(
+                                    context,
+                                    '/add-transaction',
+                                  );
                                 },
                                 icon: const Icon(Icons.add_rounded, size: 20),
                                 label: const Text(
@@ -337,9 +406,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               icon: Icons.payments_outlined,
                               iconBg: _softPink,
                               iconColor: _accentPlum,
-                              onTap: () {
-                                Navigator.pushNamed(context, '/statistics');
-                              },
+                              onTap: _openAnalyticsWeekly,
                             ),
                           ),
                         ],
@@ -374,9 +441,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                 ),
                                 GestureDetector(
-                                  onTap: () {
-                                    Navigator.pushNamed(context, '/history');
-                                  },
+                                  onTap: _openHistory,
                                   child: const Text(
                                     'View all',
                                     style: TextStyle(
@@ -389,35 +454,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ],
                             ),
                             const SizedBox(height: 14),
-                            const _ActivityTile(
-                              icon: Icons.shopping_cart_outlined,
-                              iconBg: _softPink,
-                              iconColor: _accentPlum,
-                              title: 'Supermarket Grocery',
-                              subtitle: 'Today, 11:30 AM',
-                              amount: '-450.00',
-                              isIncome: false,
-                            ),
-                            const Divider(height: 22, color: Color(0xFFF5EBF0)),
-                            const _ActivityTile(
-                              icon: Icons.south_west_rounded,
-                              iconBg: Color(0xFFE7F6EE),
-                              iconColor: Color(0xFF1E8E54),
-                              title: 'Freelance Payout',
-                              subtitle: 'Yesterday',
-                              amount: '+4,200.00',
-                              isIncome: true,
-                            ),
-                            const Divider(height: 22, color: Color(0xFFF5EBF0)),
-                            const _ActivityTile(
-                              icon: Icons.local_cafe_outlined,
-                              iconBg: _softPink,
-                              iconColor: _accentPlum,
-                              title: 'Starbucks Coffee',
-                              subtitle: '24 Oct',
-                              amount: '-95.00',
-                              isIncome: false,
-                            ),
+                            for (
+                              int i = 0;
+                              i < _recentActivities.length;
+                              i++
+                            ) ...[
+                              _ActivityTile(item: _recentActivities[i]),
+                              if (i < _recentActivities.length - 1)
+                                const Divider(
+                                  height: 22,
+                                  color: Color(0xFFF5EBF0),
+                                ),
+                            ],
                           ],
                         ),
                       ),
@@ -480,6 +528,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     );
+  }
+}
+
+class _ActivityItem {
+  const _ActivityItem({
+    required this.name,
+    required this.amount,
+    required this.isIncome,
+    required this.category,
+    required this.txType,
+    required this.timeLabel,
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+  });
+
+  final String name;
+  final double amount;
+  final bool isIncome;
+  final String category;
+  final String txType;
+  final String timeLabel;
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+
+  String get formattedAmount {
+    final sign = isIncome ? '+' : '-';
+    final fixed = amount.toStringAsFixed(2);
+    final parts = fixed.split('.');
+    final intPart = parts[0].replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (Match m) => '${m[1]},',
+    );
+    return '$sign$intPart.${parts[1]}';
   }
 }
 
@@ -571,10 +654,7 @@ class _MiniStatCard extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: Color(0xFF7D6372),
-              ),
+              style: const TextStyle(fontSize: 10.5, color: Color(0xFF7D6372)),
             ),
           ],
         ),
@@ -584,23 +664,9 @@ class _MiniStatCard extends StatelessWidget {
 }
 
 class _ActivityTile extends StatelessWidget {
-  const _ActivityTile({
-    required this.icon,
-    required this.iconBg,
-    required this.iconColor,
-    required this.title,
-    required this.subtitle,
-    required this.amount,
-    required this.isIncome,
-  });
+  const _ActivityTile({required this.item});
 
-  final IconData icon;
-  final Color iconBg;
-  final Color iconColor;
-  final String title;
-  final String subtitle;
-  final String amount;
-  final bool isIncome;
+  final _ActivityItem item;
 
   @override
   Widget build(BuildContext context) {
@@ -609,11 +675,8 @@ class _ActivityTile extends StatelessWidget {
         Container(
           width: 44,
           height: 44,
-          decoration: BoxDecoration(
-            color: iconBg,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: iconColor, size: 20),
+          decoration: BoxDecoration(color: item.iconBg, shape: BoxShape.circle),
+          child: Icon(item.icon, color: item.iconColor, size: 20),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -621,7 +684,7 @@ class _ActivityTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                title,
+                item.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -630,14 +693,15 @@ class _ActivityTile extends StatelessWidget {
                   color: Color(0xFF331126),
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
-                subtitle,
+                '${item.category} • ${item.txType} • ${item.timeLabel}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 12,
                   color: Color(0xFF7D6372),
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
@@ -648,11 +712,11 @@ class _ActivityTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
-              amount,
+              item.formattedAmount,
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: isIncome
+                color: item.isIncome
                     ? const Color(0xFF1E8E54)
                     : const Color(0xFF331126),
               ),
