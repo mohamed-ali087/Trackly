@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/transaction_model.dart';
 import '../../services/database_service.dart';
+import '../../utils/user_friendly_error.dart';
 
 class TransactionHistoryScreen extends StatefulWidget {
   final bool embedInShell;
@@ -47,7 +48,14 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load transactions: $error')),
+        SnackBar(
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not load transactions. Please try again.',
+            ),
+          ),
+        ),
       );
     }
   }

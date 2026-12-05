@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/transaction_model.dart';
 import '../../services/database_service.dart';
+import '../../utils/user_friendly_error.dart';
 
 class SavingsScreen extends StatefulWidget {
   const SavingsScreen({super.key});
@@ -48,9 +49,16 @@ class _SavingsScreenState extends State<SavingsScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to load savings: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not load savings. Please try again.',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -85,11 +93,16 @@ class _SavingsScreenState extends State<SavingsScreen> {
         ),
       );
       _loadSavings();
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to update savings: ${e.toString()}'),
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not update savings. Please try again.',
+            ),
+          ),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -118,11 +131,16 @@ class _SavingsScreenState extends State<SavingsScreen> {
         ),
       );
       _loadSavings();
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to withdraw savings: ${e.toString()}'),
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not withdraw savings. Please try again.',
+            ),
+          ),
           backgroundColor: Colors.red.shade700,
         ),
       );

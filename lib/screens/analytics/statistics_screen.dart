@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/database_service.dart';
+import '../../utils/user_friendly_error.dart';
 
 class TracklyColors {
   static const Color plumDark = Color(0xFF3A0D2C);
@@ -84,7 +85,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load analytics: $error')),
+        SnackBar(
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not load analytics. Please try again.',
+            ),
+          ),
+        ),
       );
     }
   }

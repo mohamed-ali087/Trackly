@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/debt_model.dart';
 import '../../services/database_service.dart';
+import '../../utils/user_friendly_error.dart';
 
 enum _DebtDirection { borrow, lend }
 
@@ -66,9 +67,16 @@ class _DebtsScreenState extends State<DebtsScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to load debts: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not load debts. Please try again.',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -409,14 +417,15 @@ class _DebtsScreenState extends State<DebtsScreen> {
                               note: isInstitute ? 'Institute Loan' : null,
                             );
                             navigator.pop(true);
-                          } catch (e) {
-                            setSheetState(
-                              () => errorMessage =
-                                  'Failed to create debt: ${e.toString()}',
+                          } catch (error) {
+                            final message = userFriendlyErrorMessage(
+                              error,
+                              fallback: 'Could not create this debt. Please try again.',
                             );
+                            setSheetState(() => errorMessage = message);
                             messenger.showSnackBar(
                               SnackBar(
-                                content: Text('Error: $e'),
+                                content: Text(message),
                                 backgroundColor: _dangerText,
                               ),
                             );
@@ -500,11 +509,16 @@ class _DebtsScreenState extends State<DebtsScreen> {
         ),
       );
       _loadDebtsData();
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Failed to settle debt: $e'),
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not settle this debt. Please try again.',
+            ),
+          ),
           backgroundColor: _dangerText,
         ),
       );

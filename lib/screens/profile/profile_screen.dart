@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/category_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
+import '../../utils/user_friendly_error.dart';
 
 class ProfileScreen extends StatefulWidget {
   final bool embedInShell;
@@ -64,8 +65,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _isLoadingProfile = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingProfile = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoadingProfile = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not load your profile. Please try again.',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -79,8 +91,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _isLoadingCategories = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingCategories = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoadingCategories = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not load categories. Please try again.',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -148,11 +171,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     content: Text('Profile info updated successfully!'),
                   ),
                 );
-              } catch (e) {
+              } catch (error) {
                 if (!mounted) return;
                 messenger.showSnackBar(
                   SnackBar(
-                    content: Text('Error updating profile: ${e.toString()}'),
+                    content: Text(
+                      userFriendlyErrorMessage(
+                        error,
+                        fallback:
+                            'Could not update your profile. Please try again.',
+                      ),
+                    ),
                     backgroundColor: Colors.red.shade700,
                   ),
                 );
@@ -298,11 +327,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     messenger.showSnackBar(
                       SnackBar(content: Text('Category "$name" created successfully!')),
                     );
-                  } catch (e) {
+                  } catch (error) {
                     if (!mounted) return;
                     messenger.showSnackBar(
                       SnackBar(
-                        content: Text('Error adding category: ${e.toString()}'),
+                        content: Text(
+                          userFriendlyErrorMessage(
+                            error,
+                            fallback: 'Could not add this category. Please try again.',
+                          ),
+                        ),
                         backgroundColor: Colors.red.shade700,
                       ),
                     );
@@ -814,11 +848,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 '/login',
                                 (route) => false,
                               );
-                            } catch (e) {
+                            } catch (error) {
                               if (!mounted) return;
                               messenger.showSnackBar(
                                 SnackBar(
-                                  content: Text('Sign out failed: $e'),
+                                  content: Text(
+                                    userFriendlyErrorMessage(
+                                      error,
+                                      fallback: 'Could not sign out. Please try again.',
+                                    ),
+                                  ),
                                   backgroundColor: Colors.red.shade700,
                                 ),
                               );
@@ -888,11 +927,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 '/login',
                                 (route) => false,
                               );
-                            } catch (e) {
+                            } catch (error) {
                               if (!mounted) return;
                               messenger.showSnackBar(
                                 SnackBar(
-                                  content: Text('Account deletion failed: $e'),
+                                  content: Text(
+                                    userFriendlyErrorMessage(
+                                      error,
+                                      fallback: 'Could not delete your account. Please try again.',
+                                    ),
+                                  ),
                                   backgroundColor: Colors.red.shade700,
                                 ),
                               );

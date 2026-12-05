@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/auth_service.dart';
+import '../../utils/user_friendly_error.dart';
 
 // StatefulWidget: بنستخدمه لأن الشاشة فيها حالات بتتغير أثناء الاستخدام
 // زي إظهار/إخفاء الباسورد وحالة الـ Loading.
@@ -64,23 +65,28 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _isLoading = false);
 
       Navigator.pushReplacementNamed(context, '/dashboard');
-    } on AuthException catch (e) {
+    } on AuthException catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.message),
+          content: Text(userFriendlyErrorMessage(error)),
           backgroundColor: Colors.red.shade700,
         ),
       );
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('An unexpected error occurred: ${e.toString()}'),
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not sign in. Please try again.',
+            ),
+          ),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -126,11 +132,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 );
-              } catch (e) {
+              } catch (error) {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Error: ${e.toString()}'),
+                    content: Text(
+                      userFriendlyErrorMessage(
+                        error,
+                        fallback: 'Could not send a password reset email. Please try again.',
+                      ),
+                    ),
                     backgroundColor: Colors.red.shade700,
                   ),
                 );

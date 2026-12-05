@@ -95,8 +95,9 @@ BEGIN
 
     ELSIF NEW.tx_type = 'expense' OR NEW.tx_type = 'debt_given' THEN
         IF NEW.amount > v_avail THEN
-            RAISE EXCEPTION 'Insufficient available balance (%.2f EGP available, %.2f EGP requested).',
-                v_avail, NEW.amount;
+            RAISE EXCEPTION 'Insufficient available balance (% EGP available, % EGP requested).',
+                TO_CHAR(v_avail, 'FM99,999,999,990.00'),
+                TO_CHAR(NEW.amount, 'FM99,999,999,990.00');
         END IF;
         UPDATE public.users
            SET available_balance = available_balance - NEW.amount
@@ -104,7 +105,8 @@ BEGIN
 
     ELSIF NEW.tx_type = 'savings_deposit' THEN
         IF NEW.amount > v_avail THEN
-            RAISE EXCEPTION 'Cannot add more to savings than available balance (%.2f EGP available).', v_avail;
+            RAISE EXCEPTION 'Cannot add more to savings than available balance (% EGP available).',
+                TO_CHAR(v_avail, 'FM99,999,999,990.00');
         END IF;
         UPDATE public.users
            SET available_balance = available_balance - NEW.amount,
@@ -113,7 +115,8 @@ BEGIN
 
     ELSIF NEW.tx_type = 'savings_withdraw' THEN
         IF NEW.amount > v_savings THEN
-            RAISE EXCEPTION 'Cannot withdraw more than savings balance (%.2f EGP stashed).', v_savings;
+            RAISE EXCEPTION 'Cannot withdraw more than savings balance (% EGP stashed).',
+                TO_CHAR(v_savings, 'FM99,999,999,990.00');
         END IF;
         UPDATE public.users
            SET savings_balance   = savings_balance - NEW.amount,
@@ -136,7 +139,9 @@ BEGIN
         END IF;
 
         IF NEW.amount > v_debt_rem THEN
-            RAISE EXCEPTION 'Repayment (%.2f) exceeds remaining debt (%.2f).', NEW.amount, v_debt_rem;
+            RAISE EXCEPTION 'Repayment (%) exceeds remaining debt (%).',
+                TO_CHAR(NEW.amount, 'FM99,999,999,990.00'),
+                TO_CHAR(v_debt_rem, 'FM99,999,999,990.00');
         END IF;
 
         -- Borrowing = I pay them back (deduct balance); Lending = they pay me back (add balance)

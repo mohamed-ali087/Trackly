@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/database_service.dart';
+import '../../utils/user_friendly_error.dart';
 import 'transaction_merchant.dart';
 
 class AddTransactionPersonScreen extends StatefulWidget {
@@ -123,13 +124,18 @@ class _AddTransactionPersonScreenState
       );
 
       Navigator.pushReplacementNamed(context, '/dashboard');
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to save transaction: ${e.toString()}'),
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not save this transaction. Please try again.',
+            ),
+          ),
           backgroundColor: Colors.red.shade700,
         ),
       );

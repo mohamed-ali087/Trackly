@@ -4,6 +4,7 @@ import '../../models/user_profile.dart';
 import '../../models/transaction_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
+import '../../utils/user_friendly_error.dart';
 
 class DashboardScreen extends StatefulWidget {
   final bool embedInShell;
@@ -63,7 +64,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (!mounted) return;
       setState(() => _isLoadingData = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load dashboard: $error')),
+        SnackBar(
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not load the dashboard. Please try again.',
+            ),
+          ),
+        ),
       );
     }
   }
