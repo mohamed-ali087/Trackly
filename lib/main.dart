@@ -7,44 +7,124 @@ import 'screens/profile/profile_screen.dart';
 import 'screens/transaction/savings.dart';
 import 'screens/auth/sign_up.dart';
 import 'screens/analytics/statistics_screen.dart';
-import 'screens/transaction/transaction_history.dart' hide TracklyColors;
+import 'screens/transaction/transaction_history.dart';
 import 'screens/transaction/transaction_merchant.dart';
 import 'screens/transaction/transaction_person.dart';
 
-void main() {
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'services/supabase_service.dart';
+import 'services/supabase_config.dart';
+
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const TracklyApp());
+  Object? initializationError;
+  try {
+    await Supabase.initialize(
+      url: SupabaseConfig.url,
+      anonKey: SupabaseConfig.anonKey,
+    );
+  } catch (error) {
+    initializationError = error;
+    debugPrint('Supabase initialization failed: $error');
+  }
+  runApp(TracklyApp(initializationError: initializationError));
 }
 
-class TracklyApp extends StatelessWidget {
-  const TracklyApp({super.key});
+class TracklyApp extends StatefulWidget {
+  const TracklyApp({super.key, this.initializationError});
+
+  final Object? initializationError;
+
+  @override
+  State<TracklyApp> createState() => _TracklyAppState();
+}
+
+class _TracklyAppState extends State<TracklyApp> {
+  late Stream<AuthState> _authStates;
+  Session? _initialSession;
+
+  @override
+  void initState() {
+    super.initState();
+    _authStates = SupabaseService.authStateChanges;
+    _initialSession = SupabaseService.currentSession;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Trackly',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: TracklyColors.bgCanvas,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: TracklyColors.plumMid,
-          primary: TracklyColors.plumMid,
-          surface: TracklyColors.surfaceWhite,
+    if (widget.initializationError != null) {
+      return MaterialApp(
+        title: 'Trackly',
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: const Text(
+                'Unable to initialize Supabase. Check your project URL, '
+                'publishable key, and network connection, then restart Trackly.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
         ),
-      ),
-      initialRoute: '/login',
-      routes: {
-        '/login': (_) => const LoginScreen(),
-        '/signup': (_) => const SignUpScreen(),
-        '/dashboard': (_) => const TracklyShell(initialIndex: 1),
-        '/statistics': (_) => const TracklyShell(initialIndex: 0),
-        '/profile': (_) => const TracklyShell(initialIndex: 2),
-        '/debts': (_) => const DebtsScreen(),
-        '/savings': (_) => const SavingsScreen(),
-        '/history': (_) => const TransactionHistoryScreen(),
-        '/add-transaction': (_) => const AddTransactionMerchantScreen(),
-        '/add-transaction-person': (_) => const AddTransactionPersonScreen(),
+      );
+    }
+
+    return StreamBuilder<AuthState>(
+      stream: _authStates,
+      initialData: AuthState(AuthChangeEvent.initialSession, _initialSession),
+      builder: (context, snapshot) {
+        final isAuthenticated =
+            snapshot.data?.session != null || SupabaseService.isAuthenticated;
+
+        return MaterialApp(
+          title: 'Trackly',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            scaffoldBackgroundColor: TracklyColors.bgCanvas,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: TracklyColors.plumMid,
+              primary: TracklyColors.plumMid,
+              surface: TracklyColors.surfaceWhite,
+            ),
+          ),
+          initialRoute: isAuthenticated ? '/dashboard' : '/login',
+          onGenerateRoute: (settings) {
+            final protectedRoutes = {
+              '/dashboard',
+              '/statistics',
+              '/profile',
+              '/debts',
+              '/savings',
+              '/history',
+              '/add-transaction',
+              '/add-transaction-person',
+            };
+            if (protectedRoutes.contains(settings.name) && !isAuthenticated) {
+              return MaterialPageRoute(
+                settings: const RouteSettings(name: '/login'),
+                builder: (_) => const LoginScreen(),
+              );
+            }
+            return null;
+          },
+          routes: {
+            '/login': (_) => const LoginScreen(),
+            '/signup': (_) => const SignUpScreen(),
+            '/dashboard': (_) => const TracklyShell(initialIndex: 1),
+            '/statistics': (_) => const TracklyShell(initialIndex: 0),
+            '/profile': (_) => const TracklyShell(initialIndex: 2),
+            '/debts': (_) => const DebtsScreen(),
+            '/savings': (_) => const SavingsScreen(),
+            '/history': (_) => const TransactionHistoryScreen(),
+            '/add-transaction': (_) => const AddTransactionMerchantScreen(),
+            '/add-transaction-person': (_) =>
+                const AddTransactionPersonScreen(),
+          },
+        );
       },
     );
   }

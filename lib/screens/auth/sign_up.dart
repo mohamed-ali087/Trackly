@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../services/auth_service.dart';
+import '../../utils/user_friendly_error.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -52,6 +56,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   Future<void> _pickDateOfBirth() async {
     final now = DateTime.now();
+    final lastValidDate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(const Duration(days: 1));
     final initialDate =
         _selectedDob ?? DateTime(now.year - 20, now.month, now.day);
 
@@ -59,7 +68,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       context: context,
       initialDate: initialDate,
       firstDate: DateTime(1920),
-      lastDate: now,
+      lastDate: lastValidDate,
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -90,22 +99,59 @@ class _SignUpScreenState extends State<SignUpScreen> {
     }
   }
 
-  Future<void> _handleMockSignUp() async {
+  Future<void> _handleSignUp() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
-    setState(() => _isLoading = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Account created successfully. Please log in.'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    try {
+      await AuthService.signUp(
+        email: _emailController.text,
+        password: _passwordController.text,
+        username: _usernameController.text,
+        firstName: _firstNameController.text,
+        lastName: _lastNameController.text,
+        dob: _selectedDob,
+        phone: _phoneController.text,
+      );
 
-    _navigateToLogin();
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Account created. Confirm your email if requested, then log in.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      _navigateToLogin();
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(userFriendlyErrorMessage(error)),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not create your account. Please try again.',
+            ),
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -218,8 +264,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                         hint: 'Omar',
                                       ),
                                       validator: (v) {
-                                        if (v == null || v.trim().isEmpty) {
+                                        final value = v?.trim() ?? '';
+                                        if (value.isEmpty) {
                                           return 'Required';
+                                        }
+                                        if (value.length > 50) {
+                                          return 'Maximum 50 characters';
                                         }
                                         return null;
                                       },
@@ -250,8 +300,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                         hint: 'Mansour',
                                       ),
                                       validator: (v) {
-                                        if (v == null || v.trim().isEmpty) {
+                                        final value = v?.trim() ?? '';
+                                        if (value.isEmpty) {
                                           return 'Required';
+                                        }
+                                        if (value.length > 50) {
+                                          return 'Maximum 50 characters';
                                         }
                                         return null;
                                       },
@@ -285,6 +339,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               final value = v?.trim() ?? '';
                               if (value.isEmpty) {
                                 return 'Please enter your email';
+                              }
+                              if (value.length > 255) {
+                                return 'Maximum 255 characters';
                               }
                               final emailRegex = RegExp(
                                 r'^[\w\-.]+@([\w\-]+\.)+[\w\-]{2,4}$',
@@ -342,6 +399,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                         if (value.isEmpty) {
                                           return 'Required';
                                         }
+                                        if (value.length > 50) {
+                                          return 'Maximum 50 characters';
+                                        }
                                         if (value.contains(' ')) {
                                           return 'No spaces';
                                         }
@@ -379,6 +439,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                         }
                                         if (value.length < 8) {
                                           return 'Invalid phone';
+                                        }
+                                        if (value.length > 20) {
+                                          return 'Maximum 20 characters';
                                         }
                                         return null;
                                       },
@@ -524,7 +587,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     width: double.infinity,
                     height: 52,
                     child: ElevatedButton(
-                      onPressed: _isLoading ? null : _handleMockSignUp,
+                      onPressed: _isLoading ? null : _handleSignUp,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _primaryPlum,
                         foregroundColor: Colors.white,

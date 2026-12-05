@@ -17,15 +17,65 @@ class AuthService {
     DateTime? dob,
     String? phone,
   }) async {
+    final normalizedEmail = email.trim();
+    final normalizedUsername = username.trim().toLowerCase();
+    final normalizedFirstName = firstName.trim();
+    final normalizedLastName = lastName.trim();
+    final normalizedPhone = phone?.trim();
+
+    if (normalizedEmail.isEmpty || normalizedEmail.length > 255) {
+      throw const AuthException('Enter an email address under 256 characters.');
+    }
+    if (normalizedUsername.isEmpty || normalizedUsername.length > 50) {
+      throw const AuthException(
+        'Username must be between 1 and 50 characters.',
+      );
+    }
+    if (normalizedFirstName.isEmpty || normalizedFirstName.length > 50) {
+      throw const AuthException(
+        'First name must be between 1 and 50 characters.',
+      );
+    }
+    if (normalizedLastName.isEmpty || normalizedLastName.length > 50) {
+      throw const AuthException(
+        'Last name must be between 1 and 50 characters.',
+      );
+    }
+    if (normalizedPhone != null && normalizedPhone.length > 20) {
+      throw const AuthException('Phone number must be 20 characters or fewer.');
+    }
+    if (password.length < 6) {
+      throw const AuthException('Password must be at least 6 characters.');
+    }
+
+    if (dob != null) {
+      final today = DateTime.now();
+      final birthDate = DateTime(dob.year, dob.month, dob.day);
+      if (!birthDate.isBefore(DateTime(today.year, today.month, today.day))) {
+        throw const AuthException('Date of birth must be before today.');
+      }
+    }
+
+    final isUsernameAvailable = await _supabase.rpc(
+      'fn_is_username_available',
+      params: {'p_username': normalizedUsername},
+    );
+    if (isUsernameAvailable is! bool) {
+      throw const AuthException('Could not verify username availability.');
+    }
+    if (!isUsernameAvailable) {
+      throw const AuthException('That username is already taken.');
+    }
+
     final authResponse = await _supabase.auth.signUp(
-      email: email.trim(),
+      email: normalizedEmail,
       password: password,
       data: {
-        'username': username.trim(),
-        'first_name': firstName.trim(),
-        'second_name': lastName.trim(),
+        'username': normalizedUsername,
+        'first_name': normalizedFirstName,
+        'second_name': normalizedLastName,
         'dob': (dob ?? DateTime(2000, 1, 1)).toIso8601String().split('T').first,
-        'phone': phone?.trim(),
+        'phone_number': normalizedPhone,
       },
     );
 
@@ -37,28 +87,18 @@ class AuthService {
     return user;
   }
 
-  /// Sign in using either Email or Username
+  /// Sign in using an email address.
   static Future<AuthResponse> login({
-    required String identifier,
+    required String email,
     required String password,
   }) async {
-    String targetEmail = identifier.trim();
-
-    // If identifier is a username, look up the email in public.users
-    if (!targetEmail.contains('@')) {
-      final res = await _supabase.rpc(
-        'get_email_for_login',
-        params: {'requested_username': targetEmail},
-      );
-
-      if (res is! String || res.isEmpty) {
-        throw const AuthException('Invalid username or password.');
-      }
-      targetEmail = res;
+    final normalizedEmail = email.trim();
+    if (!normalizedEmail.contains('@')) {
+      throw const AuthException('Enter the email address on your account.');
     }
 
     return await _supabase.auth.signInWithPassword(
-      email: targetEmail,
+      email: normalizedEmail,
       password: password,
     );
   }
@@ -73,7 +113,7 @@ class AuthService {
     if (user == null) {
       throw const AuthException('User is not authenticated.');
     }
-    await _supabase.rpc('delete_current_account');
+    await _supabase.rpc('fn_delete_current_account');
     await _supabase.auth.signOut();
   }
 

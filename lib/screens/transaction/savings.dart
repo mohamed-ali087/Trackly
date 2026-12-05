@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../../models/transaction_model.dart';
 import '../../services/database_service.dart';
+import '../../utils/user_friendly_error.dart';
 
 class SavingsScreen extends StatefulWidget {
   const SavingsScreen({super.key});
@@ -44,8 +46,19 @@ class _SavingsScreenState extends State<SavingsScreen> {
           _isLoading = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not load savings. Please try again.',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -60,7 +73,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
     return isWhole ? '$intPart.00' : '$intPart.${parts[1]}';
   }
 
-  Future<void> _addSavingsAmount(double amount, {String source = 'Quick Stash'}) async {
+  Future<void> _addSavingsAmount(
+    double amount, {
+    String source = 'Quick Stash',
+  }) async {
     if (amount <= 0) return;
     try {
       await DatabaseService.addSavingsTransaction(
@@ -70,14 +86,23 @@ class _SavingsScreenState extends State<SavingsScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Successfully added ${amount.toStringAsFixed(2)} EGP to Savings!')),
+        SnackBar(
+          content: Text(
+            'Successfully added ${amount.toStringAsFixed(2)} EGP to Savings!',
+          ),
+        ),
       );
       _loadSavings();
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to update savings: ${e.toString()}'),
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not update savings. Please try again.',
+            ),
+          ),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -87,9 +112,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
   Future<void> _withdrawSavingsAmount(double amount) async {
     if (amount <= 0 || amount > _totalSavings) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Amount exceeds current savings balance'),
-        ),
+        const SnackBar(content: Text('Amount exceeds current savings balance')),
       );
       return;
     }
@@ -101,14 +124,23 @@ class _SavingsScreenState extends State<SavingsScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Withdrawn ${amount.toStringAsFixed(2)} EGP to wallet!')),
+        SnackBar(
+          content: Text(
+            'Withdrawn ${amount.toStringAsFixed(2)} EGP to wallet!',
+          ),
+        ),
       );
       _loadSavings();
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to withdraw savings: ${e.toString()}'),
+          content: Text(
+            userFriendlyErrorMessage(
+              error,
+              fallback: 'Could not withdraw savings. Please try again.',
+            ),
+          ),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -182,9 +214,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(
-          bottom: BorderSide(color: _borderSoft),
-        ),
+        border: Border(bottom: BorderSide(color: _borderSoft)),
       ),
       child: Row(
         children: [
@@ -220,11 +250,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
             ),
             child: const Row(
               children: [
-                Icon(
-                  Icons.star_rounded,
-                  size: 14,
-                  color: _goldAccent,
-                ),
+                Icon(Icons.star_rounded, size: 14, color: _goldAccent),
                 SizedBox(width: 4),
                 Text(
                   'Savings Vault',
@@ -251,10 +277,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
               Navigator.pop(context);
             }
           },
-          icon: const Icon(
-            Icons.arrow_back_rounded,
-            color: _plumDark,
-          ),
+          icon: const Icon(Icons.arrow_back_rounded, color: _plumDark),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
         ),
@@ -306,7 +329,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(20),
@@ -575,7 +601,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
             child: Column(
               children: List.generate(_activities.length, (index) {
                 final act = _activities[index];
-                final isPositive = act.amount > 0;
+                final isPositive = act.txType == 'savings_deposit';
                 final isLast = index == _activities.length - 1;
                 final amountColor = isPositive ? _plumMid : _dangerRed;
 
@@ -598,7 +624,9 @@ class _SavingsScreenState extends State<SavingsScreen> {
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
-                              isPositive ? Icons.savings_outlined : Icons.account_balance_wallet_outlined,
+                              isPositive
+                                  ? Icons.savings_outlined
+                                  : Icons.account_balance_wallet_outlined,
                               size: 20,
                               color: isPositive ? _plumDeep : _dangerRed,
                             ),
@@ -609,7 +637,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  act.note ?? (isPositive ? 'Savings Stash' : 'Savings Withdrawal'),
+                                  act.note ??
+                                      (isPositive
+                                          ? 'Savings Stash'
+                                          : 'Savings Withdrawal'),
                                   style: const TextStyle(
                                     color: _plumDark,
                                     fontSize: 14,
@@ -629,7 +660,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                             ),
                           ),
                           Text(
-                            '${isPositive ? '+' : ''}${_formatMoney(act.amount)} EGP',
+                            '${isPositive ? '+' : '-'}${_formatMoney(act.amount)} EGP',
                             style: TextStyle(
                               color: amountColor,
                               fontSize: 14,

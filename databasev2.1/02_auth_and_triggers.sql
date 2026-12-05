@@ -19,11 +19,14 @@ BEGIN
         dob, is_working, dependents_count, available_balance
     ) VALUES (
         NEW.id,
-        COALESCE(v_meta->>'username', 'user_' || LEFT(NEW.id::TEXT, 8)),
+        COALESCE(
+            NULLIF(LOWER(TRIM(v_meta->>'username')), ''),
+            'user_' || LEFT(NEW.id::TEXT, 8)
+        ),
         NEW.email,
-        COALESCE(v_meta->>'first_name', 'Trackly'),
-        COALESCE(v_meta->>'second_name', 'User'),
-        COALESCE((v_meta->>'dob')::DATE, DATE '2000-01-01'),
+        COALESCE(NULLIF(TRIM(v_meta->>'first_name'), ''), 'Trackly'),
+        COALESCE(NULLIF(TRIM(v_meta->>'second_name'), ''), 'User'),
+        COALESCE(NULLIF(v_meta->>'dob', '')::DATE, DATE '2000-01-01'),
         COALESCE((v_meta->>'is_working')::BOOLEAN, FALSE),
         COALESCE((v_meta->>'dependents_count')::SMALLINT, 0),
         COALESCE((v_meta->>'initial_balance')::NUMERIC, 0.00)
@@ -39,7 +42,24 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE TRIGGER trg_on_auth_user_created
+CREATE OR REPLACE FUNCTION public.fn_is_username_available(p_username TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT NULLIF(TRIM(p_username), '') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1
+           FROM public.users u
+           WHERE LOWER(u.username) = LOWER(TRIM(p_username))
+       );
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+DROP TRIGGER IF EXISTS trg_on_auth_user_created ON auth.users;
+CREATE TRIGGER trg_on_auth_user_created
 AFTER INSERT ON auth.users
 FOR EACH ROW
 EXECUTE FUNCTION public.fn_handle_new_auth_user();
@@ -75,8 +95,9 @@ BEGIN
 
     ELSIF NEW.tx_type = 'expense' OR NEW.tx_type = 'debt_given' THEN
         IF NEW.amount > v_avail THEN
-            RAISE EXCEPTION 'Insufficient available balance (%.2f EGP available, %.2f EGP requested).',
-                v_avail, NEW.amount;
+            RAISE EXCEPTION 'Insufficient available balance (% EGP available, % EGP requested).',
+                TO_CHAR(v_avail, 'FM99,999,999,990.00'),
+                TO_CHAR(NEW.amount, 'FM99,999,999,990.00');
         END IF;
         UPDATE public.users
            SET available_balance = available_balance - NEW.amount
@@ -84,7 +105,8 @@ BEGIN
 
     ELSIF NEW.tx_type = 'savings_deposit' THEN
         IF NEW.amount > v_avail THEN
-            RAISE EXCEPTION 'Cannot add more to savings than available balance (%.2f EGP available).', v_avail;
+            RAISE EXCEPTION 'Cannot add more to savings than available balance (% EGP available).',
+                TO_CHAR(v_avail, 'FM99,999,999,990.00');
         END IF;
         UPDATE public.users
            SET available_balance = available_balance - NEW.amount,
@@ -93,7 +115,8 @@ BEGIN
 
     ELSIF NEW.tx_type = 'savings_withdraw' THEN
         IF NEW.amount > v_savings THEN
-            RAISE EXCEPTION 'Cannot withdraw more than savings balance (%.2f EGP stashed).', v_savings;
+            RAISE EXCEPTION 'Cannot withdraw more than savings balance (% EGP stashed).',
+                TO_CHAR(v_savings, 'FM99,999,999,990.00');
         END IF;
         UPDATE public.users
            SET savings_balance   = savings_balance - NEW.amount,
@@ -116,7 +139,9 @@ BEGIN
         END IF;
 
         IF NEW.amount > v_debt_rem THEN
-            RAISE EXCEPTION 'Repayment (%.2f) exceeds remaining debt (%.2f).', NEW.amount, v_debt_rem;
+            RAISE EXCEPTION 'Repayment (%) exceeds remaining debt (%).',
+                TO_CHAR(NEW.amount, 'FM99,999,999,990.00'),
+                TO_CHAR(v_debt_rem, 'FM99,999,999,990.00');
         END IF;
 
         -- Borrowing = I pay them back (deduct balance); Lending = they pay me back (add balance)
@@ -146,7 +171,9 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE TRIGGER trg_process_transaction
+DROP TRIGGER IF EXISTS trg_apply_debt_repayment ON public.transactions;
+DROP TRIGGER IF EXISTS trg_process_transaction ON public.transactions;
+CREATE TRIGGER trg_process_transaction
 BEFORE INSERT ON public.transactions
 FOR EACH ROW
 EXECUTE FUNCTION public.fn_process_transaction();
@@ -179,6 +206,26 @@ AS $$
     LIMIT 1;
 $$;
 
+CREATE OR REPLACE FUNCTION public.fn_delete_current_account()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Authentication is required to delete an account.';
+    END IF;
+
+    DELETE FROM auth.users
+     WHERE id = auth.uid();
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'The authenticated account could not be found.';
+    END IF;
+END;
+$$;
+
 
 -- 4. RPC: SAVINGS TRANSFER (Powers Savings & Stash: Add Funds / Withdraw / Quick Stash)
 CREATE OR REPLACE FUNCTION public.fn_transfer_savings(
@@ -194,10 +241,24 @@ DECLARE
     v_cat_id BIGINT;
     v_tx_id  BIGINT;
 BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Authentication is required to transfer savings.';
+    END IF;
+    IF p_action IS NULL OR p_action NOT IN ('deposit', 'withdraw') THEN
+        RAISE EXCEPTION 'Savings action must be deposit or withdraw.';
+    END IF;
+    IF p_amount IS NULL OR p_amount <= 0 THEN
+        RAISE EXCEPTION 'Savings amount must be greater than zero.';
+    END IF;
+
     SELECT category_id INTO v_cat_id
       FROM public.categories
      WHERE user_id IS NULL AND category_type = 'savings'
      LIMIT 1;
+
+    IF v_cat_id IS NULL THEN
+        RAISE EXCEPTION 'The default Savings category is missing. Run 05_seed_data.sql.';
+    END IF;
 
     INSERT INTO public.transactions (
         user_id, category_id, tx_type, amount, savings_vault, note
@@ -238,6 +299,20 @@ DECLARE
     v_debt_id       BIGINT;
     v_cat_id        BIGINT;
 BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Authentication is required to create a debt.';
+    END IF;
+    IF p_direction IS NULL OR p_direction NOT IN ('lending', 'borrowing') THEN
+        RAISE EXCEPTION 'Debt direction must be lending or borrowing.';
+    END IF;
+    IF p_counterparty_type IS NULL
+       OR p_counterparty_type NOT IN ('trackly_user', 'external_person', 'entity') THEN
+        RAISE EXCEPTION 'Unsupported debt counterparty type.';
+    END IF;
+    IF p_amount IS NULL OR p_amount <= 0 THEN
+        RAISE EXCEPTION 'Debt amount must be greater than zero.';
+    END IF;
+
     IF p_counterparty_type = 'trackly_user' THEN
         SELECT user_id INTO v_cp_user_id FROM public.fn_lookup_trackly_user(p_username);
         IF v_cp_user_id IS NULL THEN
@@ -269,6 +344,10 @@ BEGIN
       FROM public.categories
      WHERE user_id IS NULL AND category_type = 'debt'
      LIMIT 1;
+
+    IF v_cat_id IS NULL THEN
+        RAISE EXCEPTION 'The default Debt category is missing. Run 05_seed_data.sql.';
+    END IF;
 
     INSERT INTO public.transactions (
         user_id, category_id, tx_type,

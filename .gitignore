@@ -1,3 +1,15 @@
+# IDE, Editor & Workspace configuration files (IntelliJ, Android Studio, VSCode)
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# Local Android SDK configuration
+**/android/local.properties
+**/android/key.properties
+**/android/key.pem
+
 # Miscellaneous
 *.class
 *.lock
@@ -56,9 +68,7 @@ unlinked_spec.ds
 **/android/captures/
 **/android/gradlew
 **/android/gradlew.bat
-**/android/local.properties
 **/android/**/GeneratedPluginRegistrant.java
-**/android/key.properties
 *.jks
 
 # iOS/XCode related
