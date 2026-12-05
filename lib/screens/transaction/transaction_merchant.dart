@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../services/database_service.dart';
 import 'transaction_person.dart';
 
 class AddTransactionMerchantScreen extends StatefulWidget {
@@ -22,6 +23,7 @@ class _AddTransactionMerchantScreenState
   String? _selectedMerchantType;
   String? _selectedCategory;
   int _itemsCount = 1;
+  bool _isSubmitting = false;
 
   static const Color _bgColor = Color(0xFFFCF7F9);
   static const Color _primaryPlum = Color(0xFF6B1D4C);
@@ -87,15 +89,45 @@ class _AddTransactionMerchantScreenState
     );
   }
 
-  void _handleConfirm() {
+  Future<void> _handleConfirm() async {
     if (!_formKey.currentState!.validate()) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content:
-        Text('Merchant transaction ready (Supabase will be wired later)'),
-      ),
-    );
+    final amountText = _amountController.text.trim();
+    final amount = double.tryParse(amountText);
+    if (amount == null || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid positive amount')),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      await DatabaseService.addMerchantTransaction(
+        amount: amount,
+        categoryName: _selectedCategory ?? 'Shopping',
+        merchantName: _brandController.text.trim().isNotEmpty ? _brandController.text.trim() : 'Store Merchant',
+        merchantType: _selectedMerchantType ?? 'Supermarket / Grocery',
+        note: _productController.text.trim().isNotEmpty ? _productController.text.trim() : null,
+      );
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Transaction saved successfully!')),
+      );
+
+      Navigator.pushReplacementNamed(context, '/dashboard');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to save transaction: ${e.toString()}'), backgroundColor: Colors.red.shade700),
+      );
+    }
   }
 
   @override
@@ -385,7 +417,7 @@ class _AddTransactionMerchantScreenState
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton.icon(
-                  onPressed: _handleConfirm,
+                  onPressed: _isSubmitting ? null : _handleConfirm,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _primaryPlum,
                     foregroundColor: Colors.white,
@@ -394,14 +426,25 @@ class _AddTransactionMerchantScreenState
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: const Icon(Icons.check_circle_rounded, size: 20),
-                  label: const Text(
-                    'Confirm Transaction',
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  icon: _isSubmitting
+                      ? const SizedBox.shrink()
+                      : const Icon(Icons.check_circle_rounded, size: 20),
+                  label: _isSubmitting
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Confirm Transaction',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -462,9 +505,9 @@ class _AddTransactionMerchantScreenState
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.5,
                   ),
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     hintText: '0.00',
-                    hintStyle: const TextStyle(
+                    hintStyle: TextStyle(
                       color: _darkText,
                       fontSize: 34,
                       fontWeight: FontWeight.w900,

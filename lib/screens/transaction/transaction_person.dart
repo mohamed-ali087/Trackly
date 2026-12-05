@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../services/database_service.dart';
 import 'transaction_merchant.dart';
 
 class AddTransactionPersonScreen extends StatefulWidget {
@@ -24,6 +25,7 @@ class _AddTransactionPersonScreenState
   bool _isTracklyUser = true;
   String? _selectedCategory;
   int _itemsCount = 1;
+  bool _isSubmitting = false;
 
   static const Color _bgColor = Color(0xFFFCF7F9);
   static const Color _primaryPlum = Color(0xFF6B1D4C);
@@ -81,14 +83,49 @@ class _AddTransactionPersonScreenState
     );
   }
 
-  void _handleConfirm() {
+  Future<void> _handleConfirm() async {
     if (!_formKey.currentState!.validate()) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Person transaction ready (Supabase will be wired later)'),
-      ),
-    );
+    final amountText = _amountController.text.trim();
+    final amount = double.tryParse(amountText);
+    if (amount == null || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid positive amount')),
+      );
+      return;
+    }
+
+    final personName = _isTracklyUser
+        ? (_usernameController.text.trim().isNotEmpty ? _usernameController.text.trim() : 'Friend')
+        : (_fullNameController.text.trim().isNotEmpty ? _fullNameController.text.trim() : 'Friend');
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      await DatabaseService.addPersonTransaction(
+        amount: amount,
+        categoryName: _selectedCategory ?? 'Personal Transfer',
+        personName: personName,
+        phone: _phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : null,
+        note: _productController.text.trim().isNotEmpty ? _productController.text.trim() : null,
+      );
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Person transaction saved successfully!')),
+      );
+
+      Navigator.pushReplacementNamed(context, '/dashboard');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to save transaction: ${e.toString()}'), backgroundColor: Colors.red.shade700),
+      );
+    }
   }
 
   @override
@@ -375,7 +412,7 @@ class _AddTransactionPersonScreenState
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton.icon(
-                  onPressed: _handleConfirm,
+                  onPressed: _isSubmitting ? null : _handleConfirm,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _primaryPlum,
                     foregroundColor: Colors.white,
@@ -384,14 +421,25 @@ class _AddTransactionPersonScreenState
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: const Icon(Icons.check_circle_rounded, size: 20),
-                  label: const Text(
-                    'Confirm Transaction',
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  icon: _isSubmitting
+                      ? const SizedBox.shrink()
+                      : const Icon(Icons.check_circle_rounded, size: 20),
+                  label: _isSubmitting
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Confirm Transaction',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -452,9 +500,9 @@ class _AddTransactionPersonScreenState
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.5,
                   ),
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     hintText: '0.00',
-                    hintStyle: const TextStyle(
+                    hintStyle: TextStyle(
                       color: _darkText,
                       fontSize: 34,
                       fontWeight: FontWeight.w900,

@@ -1,6 +1,6 @@
 # trackly
 
-DB Project.
+Trackly Flutter application with Supabase Auth and PostgreSQL.
 
 ## Getting Started
 

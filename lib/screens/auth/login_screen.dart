@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../services/auth_service.dart';
 
 // StatefulWidget: بنستخدمه لأن الشاشة فيها حالات بتتغير أثناء الاستخدام
 // زي إظهار/إخفاء الباسورد وحالة الـ Loading.
@@ -45,36 +48,107 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // دي الدالة اللي بتتعامل مع عملية الـ Login
-  // Mock Login = تسجيل دخول تجريبي، مش مربوط بباك إند حقيقي.
+  // Real Supabase Login Function
   Future<void> _handleMockLogin() async {
-    // بنشغل الـ Validation بتاع الـ Form
-    // لو فيه أي خانة مش مستوفية شروطها، validate() هترجع false
-    // والـ return هيوقف الدالة هنا.
     if (!_formKey.currentState!.validate()) return;
 
-    // بنغير حالة الـ Loading لـ true
-    // setState بتبلغ Flutter إن الحالة اتغيرت
-    // وبالتالي يعيد بناء الـ UI بالقيمة الجديدة.
     setState(() => _isLoading = true);
 
-    // بنستنى نصف ثانية كأن فيه عملية تسجيل دخول بتحصل
-    // await بتوقف تنفيذ باقي الدالة مؤقتًا لحد العملية دي ما تخلص
-    // async بتسمح للدالة إنها تتعامل مع عمليات غير متزامنة.
-    await Future.delayed(const Duration(milliseconds: 500));
+    try {
+      await AuthService.login(
+        identifier: _usernameController.text.trim(),
+        password: _passwordController.text,
+      );
 
-    // mounted بتتأكد إن الشاشة لسه موجودة
-    // لو المستخدم خرج من الشاشة أثناء الانتظار، نوقف الدالة
-    // عشان مانستخدمش setState على شاشة اتقفلت.
-    if (!mounted) return;
+      if (!mounted) return;
+      setState(() => _isLoading = false);
 
-    // خلصنا Loading، فنرجع القيمة لـ false
-    setState(() => _isLoading = false);
+      Navigator.pushReplacementNamed(context, '/dashboard');
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
 
-    // بننقل المستخدم للـ Dashboard
-    // pushReplacementNamed: بيفتح الشاشة الجديدة ويستبدل الشاشة الحالية
-    // بحيث المستخدم مايرجعش للـ Login عن طريق Back بالشكل المعتاد.
-    Navigator.pushReplacementNamed(context, '/dashboard');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('An unexpected error occurred: ${e.toString()}'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
+  void _handleForgotPassword() {
+    final emailController = TextEditingController(
+      text: _usernameController.text.contains('@')
+          ? _usernameController.text
+          : '',
+    );
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset Password'),
+        content: TextField(
+          controller: emailController,
+          decoration: const InputDecoration(
+            hintText: 'Enter your email address',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final email = emailController.text.trim();
+              if (email.isEmpty || !email.contains('@')) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please enter a valid email address'),
+                  ),
+                );
+                return;
+              }
+              Navigator.pop(ctx);
+              try {
+                await AuthService.resetPassword(email);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Password reset email sent! Check your inbox.',
+                    ),
+                  ),
+                );
+              } catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Error: ${e.toString()}'),
+                    backgroundColor: Colors.red.shade700,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _primaryPlum,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Send Reset Link'),
+          ),
+        ],
+      ),
+    );
   }
 
   // Build: الدالة المسؤولة عن وصف ورسم الـ UI
@@ -123,7 +197,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Image.asset(
                       'assets/icons/Trackly Trans.png',
                       fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Icon(
+                      errorBuilder: (_, _, _) => const Icon(
                         Icons.trending_up_rounded,
                         color: _primaryPlum,
                         size: 34,
@@ -247,17 +321,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               // GestureDetector: بنقدر نحدد عنصر
                               // ونخليه يستجيب للضغط.
                               GestureDetector(
-                                onTap: () {
-                                  // SnackBar: رسالة مؤقتة بتظهر للمستخدم
-                                  // لما يضغط Forgot.
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Password recovery coming soon',
-                                      ),
-                                    ),
-                                  );
-                                },
+                                onTap: _handleForgotPassword,
                                 child: const Text(
                                   'Forgot?',
                                   style: TextStyle(
