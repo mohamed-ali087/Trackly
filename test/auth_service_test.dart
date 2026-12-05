@@ -1,10 +1,39 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:trackly/services/auth_service.dart';
 import 'package:trackly/models/user_profile.dart';
 import 'package:trackly/models/transaction_model.dart';
 import 'package:trackly/models/debt_model.dart';
 import 'package:trackly/models/category_model.dart';
 
 void main() {
+  group('AuthService', () {
+    test(
+      'rejects a date of birth that is today before contacting Supabase',
+      () {
+        final today = DateTime.now();
+
+        expect(
+          () => AuthService.signUp(
+            email: 'person@example.com',
+            password: 'password',
+            username: 'person',
+            firstName: 'First',
+            lastName: 'Last',
+            dob: today,
+          ),
+          throwsA(
+            isA<AuthException>().having(
+              (error) => error.message,
+              'message',
+              'Date of birth must be before today.',
+            ),
+          ),
+        );
+      },
+    );
+  });
+
   group('Trackly Data Models Unit Tests', () {
     test('UserProfile.fromMap parses correctly', () {
       final map = {

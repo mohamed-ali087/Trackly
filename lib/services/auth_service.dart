@@ -17,6 +17,14 @@ class AuthService {
     DateTime? dob,
     String? phone,
   }) async {
+    if (dob != null) {
+      final today = DateTime.now();
+      final birthDate = DateTime(dob.year, dob.month, dob.day);
+      if (!birthDate.isBefore(DateTime(today.year, today.month, today.day))) {
+        throw const AuthException('Date of birth must be before today.');
+      }
+    }
+
     final authResponse = await _supabase.auth.signUp(
       email: email.trim(),
       password: password,
@@ -25,7 +33,7 @@ class AuthService {
         'first_name': firstName.trim(),
         'second_name': lastName.trim(),
         'dob': (dob ?? DateTime(2000, 1, 1)).toIso8601String().split('T').first,
-        'phone': phone?.trim(),
+        'phone_number': phone?.trim(),
       },
     );
 
