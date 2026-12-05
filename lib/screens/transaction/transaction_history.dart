@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../models/transaction_model.dart';
 import '../../services/database_service.dart';
 
@@ -8,7 +9,8 @@ class TransactionHistoryScreen extends StatefulWidget {
   const TransactionHistoryScreen({super.key, this.embedInShell = false});
 
   @override
-  State<TransactionHistoryScreen> createState() => _TransactionHistoryScreenState();
+  State<TransactionHistoryScreen> createState() =>
+      _TransactionHistoryScreenState();
 }
 
 class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
@@ -41,16 +43,20 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
           _isLoading = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load transactions: $error')),
+      );
     }
   }
 
   List<TransactionModel> get _filteredTransactions {
     if (_selectedFilter == 'Expense') {
-      return _transactions.where((t) => t.txType == 'expense' || t.txType == 'debt_given').toList();
+      return _transactions.where((t) => t.flowDirection == 'outcome').toList();
     } else if (_selectedFilter == 'Income') {
-      return _transactions.where((t) => t.txType == 'income').toList();
+      return _transactions.where((t) => t.flowDirection == 'income').toList();
     }
     return _transactions;
   }
@@ -110,7 +116,9 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                       labelStyle: TextStyle(
                         color: isSelected ? Colors.white : _mutedText,
                         fontSize: 12.5,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                       ),
                       side: BorderSide(
                         color: isSelected ? _plumDeep : _borderSoft,
@@ -129,85 +137,93 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : list.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'No transactions recorded yet.',
-                            style: TextStyle(color: _mutedText, fontSize: 15),
-                          ),
-                        )
-                      : RefreshIndicator(
-                          onRefresh: _loadHistory,
-                          color: _plumDeep,
-                          child: ListView.separated(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                            itemCount: list.length,
-                            separatorBuilder: (_, _) => const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              final tx = list[index];
-                              final isIncome = tx.txType == 'income';
-                              final title = tx.merchantName ?? tx.counterpartyName ?? tx.categoryName ?? 'Transaction';
-                              final timeStr = '${tx.occurredAt.hour.toString().padLeft(2, '0')}:${tx.occurredAt.minute.toString().padLeft(2, '0')}';
+                  ? const Center(
+                      child: Text(
+                        'No transactions recorded yet.',
+                        style: TextStyle(color: _mutedText, fontSize: 15),
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _loadHistory,
+                      color: _plumDeep,
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                        itemCount: list.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final tx = list[index];
+                          final isIncome = tx.flowDirection == 'income';
+                          final title =
+                              tx.merchantName ??
+                              tx.counterpartyName ??
+                              tx.categoryName ??
+                              'Transaction';
+                          final timeStr =
+                              '${tx.occurredAt.hour.toString().padLeft(2, '0')}:${tx.occurredAt.minute.toString().padLeft(2, '0')}';
 
-                              return Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: _borderSoft),
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: _borderSoft),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: _roseTint,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    isIncome
+                                        ? Icons.south_rounded
+                                        : Icons.shopping_bag_outlined,
+                                    color: _plumDeep,
+                                  ),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 44,
-                                      height: 44,
-                                      decoration: BoxDecoration(
-                                        color: _roseTint,
-                                        borderRadius: BorderRadius.circular(12),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        title,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: _plumDark,
+                                          fontSize: 14.5,
+                                        ),
                                       ),
-                                      child: Icon(
-                                        isIncome ? Icons.south_rounded : Icons.shopping_bag_outlined,
-                                        color: _plumDeep,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${tx.occurredAt.day}/${tx.occurredAt.month}/${tx.occurredAt.year} $timeStr • ${tx.txType}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: _mutedText,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            title,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              color: _plumDark,
-                                              fontSize: 14.5,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${tx.occurredAt.day}/${tx.occurredAt.month}/${tx.occurredAt.year} $timeStr • ${tx.txType}',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: _mutedText,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Text(
-                                      '${isIncome ? '+' : '-'}${tx.amount.toStringAsFixed(2)} EGP',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14.5,
-                                        color: isIncome ? _greenText : _plumDark,
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              );
-                            },
-                          ),
-                        ),
+                                Text(
+                                  '${isIncome ? '+' : '-'}${tx.amount.toStringAsFixed(2)} EGP',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14.5,
+                                    color: isIncome ? _greenText : _plumDark,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
             ),
           ],
         ),

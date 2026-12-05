@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../services/database_service.dart';
 
 class TracklyColors {
@@ -45,6 +46,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   int _pendingCount = 0;
   double _normalSpent = 0.0;
   double _weekendSpent = 0.0;
+  double _holidaySpent = 0.0;
 
   @override
   void initState() {
@@ -57,7 +59,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     try {
       final String periodKey = _selectedFilter == TimeFilter.weekly
           ? 'weekly'
-          : (_selectedFilter == TimeFilter.monthly ? 'monthly' : 'allTime');
+          : (_selectedFilter == TimeFilter.monthly ? 'monthly' : 'all_time');
 
       final stats = await DatabaseService.getAnalyticsStats(periodKey);
 
@@ -68,17 +70,22 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         _txCount = (stats['txCount'] as num?)?.toInt() ?? 0;
         _totalIncome = (stats['totalIncome'] as num?)?.toDouble() ?? 0.0;
         _topCategory = stats['topCategory'] as String? ?? 'Food';
-        _topCategoryRatio = (stats['topCategoryRatio'] as num?)?.toDouble() ?? 0.0;
+        _topCategoryRatio =
+            (stats['topCategoryRatio'] as num?)?.toDouble() ?? 0.0;
         _topCategoryPctStr = stats['topCategoryPctStr'] as String? ?? '0%';
         _pendingTotal = (stats['pendingTotal'] as num?)?.toDouble() ?? 0.0;
         _pendingCount = (stats['pendingCount'] as num?)?.toInt() ?? 0;
         _normalSpent = (stats['normalSpent'] as num?)?.toDouble() ?? 0.0;
         _weekendSpent = (stats['weekendSpent'] as num?)?.toDouble() ?? 0.0;
+        _holidaySpent = (stats['holidaySpent'] as num?)?.toDouble() ?? 0.0;
         _isLoading = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load analytics: $error')),
+      );
     }
   }
 
@@ -364,7 +371,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           Expanded(
             flex: 40,
             child: InkWell(
-              onTap: () => Navigator.pushNamed(context, '/history').then((_) => _loadStats()),
+              onTap: () => Navigator.pushNamed(
+                context,
+                '/history',
+              ).then((_) => _loadStats()),
               borderRadius: BorderRadius.circular(18),
               child: Container(
                 padding: const EdgeInsets.all(11),
@@ -553,7 +563,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   color: TracklyColors.rosePill,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.account_balance_rounded, color: TracklyColors.plumMid, size: 22),
+                child: const Icon(
+                  Icons.account_balance_rounded,
+                  color: TracklyColors.plumMid,
+                  size: 22,
+                ),
               ),
               const SizedBox(width: 14),
               Column(
@@ -571,7 +585,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   Text(
                     '${netVal >= 0 ? "+" : ""}${_formatWhole(netVal)} EGP',
                     style: TextStyle(
-                      color: netVal >= 0 ? const Color(0xFF1E8E54) : const Color(0xFFC62828),
+                      color: netVal >= 0
+                          ? const Color(0xFF1E8E54)
+                          : const Color(0xFFC62828),
                       fontSize: 18,
                       fontWeight: FontWeight.w900,
                     ),
@@ -690,7 +706,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           Expanded(
             flex: 50,
             child: InkWell(
-              onTap: () => Navigator.pushNamed(context, '/debts').then((_) => _loadStats()),
+              onTap: () => Navigator.pushNamed(
+                context,
+                '/debts',
+              ).then((_) => _loadStats()),
               borderRadius: BorderRadius.circular(18),
               child: _CardContainer(
                 padding: const EdgeInsets.all(14),
@@ -770,9 +789,16 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   Widget _buildExpenseDistributionCard() {
-    final total = _normalSpent + _weekendSpent;
-    final normalPct = total > 0 ? '${((_normalSpent / total) * 100).toStringAsFixed(0)}%' : '0%';
-    final weekendPct = total > 0 ? '${((_weekendSpent / total) * 100).toStringAsFixed(0)}%' : '0%';
+    final total = _normalSpent + _weekendSpent + _holidaySpent;
+    final normalPct = total > 0
+        ? '${((_normalSpent / total) * 100).toStringAsFixed(0)}%'
+        : '0%';
+    final weekendPct = total > 0
+        ? '${((_weekendSpent / total) * 100).toStringAsFixed(0)}%'
+        : '0%';
+    final holidayPct = total > 0
+        ? '${((_holidaySpent / total) * 100).toStringAsFixed(0)}%'
+        : '0%';
 
     return _CardContainer(
       padding: const EdgeInsets.all(16),
@@ -794,10 +820,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 ),
               ),
               SizedBox(width: 8),
-              CircleAvatar(
-                radius: 4.5,
-                backgroundColor: TracklyColors.plumMid,
-              ),
+              CircleAvatar(radius: 4.5, backgroundColor: TracklyColors.plumMid),
               SizedBox(width: 5),
               Text(
                 'Live Breakdown',
@@ -811,11 +834,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ),
           const SizedBox(height: 3),
           const Text(
-            'Weekday vs. Weekend spending pattern',
-            style: TextStyle(
-              color: TracklyColors.textMuted,
-              fontSize: 12.5,
-            ),
+            'Spending by weekday, weekend, and holiday',
+            style: TextStyle(color: TracklyColors.textMuted, fontSize: 12.5),
           ),
           const SizedBox(height: 14),
           Container(
@@ -842,6 +862,13 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   barHeight: 48,
                   label: 'Weekends',
                   percent: weekendPct,
+                ),
+                _VerticalColumnBarItem(
+                  amount: _formatWhole(_holidaySpent),
+                  barColor: TracklyColors.plumMid,
+                  barHeight: 40,
+                  label: 'Holidays',
+                  percent: holidayPct,
                 ),
               ],
             ),
@@ -1039,12 +1066,25 @@ class _TopCategoryDonutPainter extends CustomPainter {
     final radius = (size.width - 14) / 2;
 
     paint.color = TracklyColors.plumMid;
-    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), 0, effectiveRatio * 6.28, false, paint);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      0,
+      effectiveRatio * 6.28,
+      false,
+      paint,
+    );
 
     paint.color = TracklyColors.rosePill;
-    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), effectiveRatio * 6.28, (1 - effectiveRatio) * 6.28, false, paint);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      effectiveRatio * 6.28,
+      (1 - effectiveRatio) * 6.28,
+      false,
+      paint,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _TopCategoryDonutPainter oldDelegate) => oldDelegate.ratio != ratio;
+  bool shouldRepaint(covariant _TopCategoryDonutPainter oldDelegate) =>
+      oldDelegate.ratio != ratio;
 }

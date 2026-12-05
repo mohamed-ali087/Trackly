@@ -9,10 +9,19 @@ are in `lib/services/supabase_config.dart`; they can be overridden at build
 time with `SUPABASE_URL` and `SUPABASE_ANON_KEY` dart-defines. Use only a
 Supabase publishable/anon key in the app, never a service-role key.
 
-Before using signup or username login, deploy the SQL files in `databasev2.1/`
-to the Supabase SQL Editor in numbered order (`01` through `05`). These scripts
-create the profile trigger and the RPCs called by the app. A new or signed-out
-user is routed to login, while a restored Supabase session opens the dashboard.
+For a new Supabase project, run the SQL files in `databasev2.1/` in order
+(`01` through `05`). For an existing installation, do not rerun `01_schema.sql`
+or drop the schema. Run `00_migrate_legacy_schema.sql` first, then
+`02_auth_and_triggers.sql`, `03_views_and_analytics.sql`, and
+`04_rls_and_seed.sql` in that order. Run `05_seed_data.sql` if the default
+categories or holiday data are missing.
+
+The signup trigger creates each profile in `public.users` and its optional
+phone row. The app checks username availability through
+`fn_is_username_available` before signup. Users sign in with their email and
+password; usernames are profile identifiers, not login credentials. A new or
+signed-out user is routed to login, while a restored Supabase session opens the
+dashboard.
 
 ## Getting Started
 

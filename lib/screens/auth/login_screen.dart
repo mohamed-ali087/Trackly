@@ -20,7 +20,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // Controllers: بتحتفظ بالنص اللي المستخدم بيكتبه
   // ونقدر نجيب النص بعدين عن طريق .text
-  final _usernameController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
   // true = الباسورد مخفي
@@ -43,7 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
   // عشان نحرر الموارد اللي كانوا بيستخدموها.
   @override
   void dispose() {
-    _usernameController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -56,7 +56,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       await AuthService.login(
-        identifier: _usernameController.text.trim(),
+        email: _emailController.text.trim(),
         password: _passwordController.text,
       );
 
@@ -88,11 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _handleForgotPassword() {
-    final emailController = TextEditingController(
-      text: _usernameController.text.contains('@')
-          ? _usernameController.text
-          : '',
-    );
+    final emailController = TextEditingController(text: _emailController.text);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -261,7 +257,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Username',
+                            'Email address',
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
@@ -274,11 +270,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           // TextFormField: خانة إدخال نص
                           TextFormField(
                             // الـ Controller بيسجل النص اللي المستخدم بيكتبه
-                            controller: _usernameController,
+                            controller: _emailController,
 
                             // زر Enter في الكيبورد هيكون Next
                             // عشان المستخدم ينتقل للخانة اللي بعدها.
                             textInputAction: TextInputAction.next,
+                            keyboardType: TextInputType.emailAddress,
 
                             style: const TextStyle(
                               color: _darkText,
@@ -287,7 +284,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                             // بنستخدم Function مشتركة لتحديد شكل الخانة
                             decoration: _inputDecoration(
-                              hint: 'e.g. omarmansour',
+                              hint: 'omar@example.com',
                             ),
 
                             // Validator: بيتحقق من النص اللي المستخدم دخله
@@ -295,7 +292,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             // لو سليم، يرجع null (يعني مفيش خطأ).
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
-                                return 'Please enter your username';
+                                return 'Please enter your email';
+                              }
+                              if (!value.trim().contains('@')) {
+                                return 'Enter a valid email address';
                               }
 
                               return null;

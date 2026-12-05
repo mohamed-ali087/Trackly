@@ -21,7 +21,7 @@ void main() {
     await tester.tap(find.text('Log in'));
     await tester.pump();
 
-    expect(find.text('Please enter your username'), findsOneWidget);
+    expect(find.text('Please enter your email'), findsOneWidget);
     expect(find.text('Please enter your password'), findsOneWidget);
   });
 }

@@ -258,8 +258,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                         hint: 'Omar',
                                       ),
                                       validator: (v) {
-                                        if (v == null || v.trim().isEmpty) {
+                                        final value = v?.trim() ?? '';
+                                        if (value.isEmpty) {
                                           return 'Required';
+                                        }
+                                        if (value.length > 50) {
+                                          return 'Maximum 50 characters';
                                         }
                                         return null;
                                       },
@@ -290,8 +294,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                         hint: 'Mansour',
                                       ),
                                       validator: (v) {
-                                        if (v == null || v.trim().isEmpty) {
+                                        final value = v?.trim() ?? '';
+                                        if (value.isEmpty) {
                                           return 'Required';
+                                        }
+                                        if (value.length > 50) {
+                                          return 'Maximum 50 characters';
                                         }
                                         return null;
                                       },
@@ -325,6 +333,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               final value = v?.trim() ?? '';
                               if (value.isEmpty) {
                                 return 'Please enter your email';
+                              }
+                              if (value.length > 255) {
+                                return 'Maximum 255 characters';
                               }
                               final emailRegex = RegExp(
                                 r'^[\w\-.]+@([\w\-]+\.)+[\w\-]{2,4}$',
@@ -382,6 +393,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                         if (value.isEmpty) {
                                           return 'Required';
                                         }
+                                        if (value.length > 50) {
+                                          return 'Maximum 50 characters';
+                                        }
                                         if (value.contains(' ')) {
                                           return 'No spaces';
                                         }
@@ -419,6 +433,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                         }
                                         if (value.length < 8) {
                                           return 'Invalid phone';
+                                        }
+                                        if (value.length > 20) {
+                                          return 'Maximum 20 characters';
                                         }
                                         return null;
                                       },

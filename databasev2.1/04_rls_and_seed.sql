@@ -264,12 +264,16 @@ REVOKE ALL ON public.vw_b2b_brand_insights FROM PUBLIC, anon, authenticated;
 -- 8. RPC FUNCTION EXECUTION PERMISSIONS
 -- ----------------------------------------------------------------------------
 REVOKE ALL ON FUNCTION public.fn_lookup_trackly_user(TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.fn_is_username_available(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fn_delete_current_account() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.fn_transfer_savings(TEXT, NUMERIC, TEXT, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.fn_create_debt(TEXT, TEXT, NUMERIC, DATE, DATE, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.fn_add_transaction(NUMERIC, BIGINT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT, TEXT, TEXT, TEXT, NUMERIC, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.fn_get_analytics_dashboard(TEXT) FROM PUBLIC, anon;
 
 GRANT EXECUTE ON FUNCTION public.fn_lookup_trackly_user(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_is_username_available(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_delete_current_account() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_transfer_savings(TEXT, NUMERIC, TEXT, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_create_debt(TEXT, TEXT, NUMERIC, DATE, DATE, TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_add_transaction(NUMERIC, BIGINT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT, TEXT, TEXT, TEXT, NUMERIC, TEXT) TO authenticated;

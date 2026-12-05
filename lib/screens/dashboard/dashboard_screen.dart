@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../models/user_profile.dart';
 import '../../models/transaction_model.dart';
 import '../../services/auth_service.dart';
@@ -53,13 +54,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _savings = (summary['savings'] as num?)?.toDouble() ?? 0.0;
         _weeklySpent = (summary['weeklySpent'] as num?)?.toDouble() ?? 0.0;
         _nextDueTitle = summary['nextDueTitle'] as String? ?? 'No due bills';
-        _nextDueSubtitle = summary['nextDueSubtitle'] as String? ?? 'All settled';
+        _nextDueSubtitle =
+            summary['nextDueSubtitle'] as String? ?? 'All settled';
         _recentTransactions = recent;
         _isLoadingData = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _isLoadingData = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load dashboard: $error')),
+      );
     }
   }
 
@@ -125,7 +130,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                             IconButton(
                               onPressed: () {
-                                Navigator.pushNamed(context, '/debts').then((_) => _loadDashboardData());
+                                Navigator.pushNamed(
+                                  context,
+                                  '/debts',
+                                ).then((_) => _loadDashboardData());
                               },
                               icon: const Icon(
                                 Icons.notifications_none_rounded,
@@ -183,7 +191,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   Text(
                                     _userProfile != null
                                         ? '${_userProfile!.firstName} ${_userProfile!.secondName}'
-                                        : (_isLoadingData ? 'Loading...' : 'Trackly User'),
+                                        : (_isLoadingData
+                                              ? 'Loading...'
+                                              : 'Trackly User'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -211,7 +221,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ),
                               child: IconButton(
                                 onPressed: () {
-                                  Navigator.pushNamed(context, '/history').then((_) => _loadDashboardData());
+                                  Navigator.pushNamed(
+                                    context,
+                                    '/history',
+                                  ).then((_) => _loadDashboardData());
                                 },
                                 icon: const Icon(
                                   Icons.history_rounded,
@@ -242,7 +255,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   Row(
                                     children: [
@@ -305,7 +319,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerLeft,
                                 child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.baseline,
                                   textBaseline: TextBaseline.alphabetic,
                                   children: [
                                     Text(
@@ -337,7 +352,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 height: 48,
                                 child: ElevatedButton.icon(
                                   onPressed: () {
-                                    Navigator.pushNamed(context, '/add-transaction').then((_) => _loadDashboardData());
+                                    Navigator.pushNamed(
+                                      context,
+                                      '/add-transaction',
+                                    ).then((_) => _loadDashboardData());
                                   },
                                   icon: const Icon(Icons.add_rounded, size: 20),
                                   label: const Text(
@@ -374,7 +392,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 iconBg: const Color(0xFFFCF3DC),
                                 iconColor: const Color(0xFFC59B27),
                                 onTap: () {
-                                  Navigator.pushNamed(context, '/savings').then((_) => _loadDashboardData());
+                                  Navigator.pushNamed(
+                                    context,
+                                    '/savings',
+                                  ).then((_) => _loadDashboardData());
                                 },
                               ),
                             ),
@@ -389,7 +410,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 iconBg: const Color(0xFFFDECEA),
                                 iconColor: const Color(0xFFD32F2F),
                                 onTap: () {
-                                  Navigator.pushNamed(context, '/debts').then((_) => _loadDashboardData());
+                                  Navigator.pushNamed(
+                                    context,
+                                    '/debts',
+                                  ).then((_) => _loadDashboardData());
                                 },
                               ),
                             ),
@@ -429,7 +453,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   const Text(
                                     'Recent Activity',
@@ -441,7 +466,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                   GestureDetector(
                                     onTap: () {
-                                      Navigator.pushNamed(context, '/history').then((_) => _loadDashboardData());
+                                      Navigator.pushNamed(
+                                        context,
+                                        '/history',
+                                      ).then((_) => _loadDashboardData());
                                     },
                                     child: const Text(
                                       'View all',
@@ -458,7 +486,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               if (_isLoadingData)
                                 const Padding(
                                   padding: EdgeInsets.symmetric(vertical: 20),
-                                  child: Center(child: CircularProgressIndicator()),
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
                                 )
                               else if (_recentTransactions.isEmpty)
                                 const Padding(
@@ -480,14 +510,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     (index) {
                                       final tx = _recentTransactions[index];
                                       final isIncome = tx.txType == 'income';
-                                      final title = tx.merchantName ??
+                                      final title =
+                                          tx.merchantName ??
                                           tx.counterpartyName ??
                                           tx.categoryName ??
                                           'Transaction';
                                       final subtitle =
                                           '${tx.occurredAt.day}/${tx.occurredAt.month} • ${tx.txType}';
                                       final isLast =
-                                          index == _recentTransactions.length - 1;
+                                          index ==
+                                          _recentTransactions.length - 1;
 
                                       return Column(
                                         children: [
@@ -671,10 +703,7 @@ class _MiniStatCard extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: Color(0xFF7D6372),
-              ),
+              style: const TextStyle(fontSize: 10.5, color: Color(0xFF7D6372)),
             ),
           ],
         ),
@@ -709,10 +738,7 @@ class _ActivityTile extends StatelessWidget {
         Container(
           width: 44,
           height: 44,
-          decoration: BoxDecoration(
-            color: iconBg,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
           child: Icon(icon, color: iconColor, size: 20),
         ),
         const SizedBox(width: 12),

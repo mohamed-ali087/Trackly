@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../services/database_service.dart';
 import 'transaction_merchant.dart';
 
@@ -96,8 +97,8 @@ class _AddTransactionPersonScreenState
     }
 
     final personName = _isTracklyUser
-        ? (_usernameController.text.trim().isNotEmpty ? _usernameController.text.trim() : 'Friend')
-        : (_fullNameController.text.trim().isNotEmpty ? _fullNameController.text.trim() : 'Friend');
+        ? _usernameController.text.trim()
+        : _fullNameController.text.trim();
 
     setState(() => _isSubmitting = true);
 
@@ -106,8 +107,12 @@ class _AddTransactionPersonScreenState
         amount: amount,
         categoryName: _selectedCategory ?? 'Personal Transfer',
         personName: personName,
-        phone: _phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : null,
-        note: _productController.text.trim().isNotEmpty ? _productController.text.trim() : null,
+        isTracklyUser: _isTracklyUser,
+        phone: _phoneController.text.trim().isNotEmpty
+            ? _phoneController.text.trim()
+            : null,
+        productName: _productController.text.trim(),
+        itemCount: _itemsCount,
       );
 
       if (!mounted) return;
@@ -123,7 +128,10 @@ class _AddTransactionPersonScreenState
       setState(() => _isSubmitting = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to save transaction: ${e.toString()}'), backgroundColor: Colors.red.shade700),
+        SnackBar(
+          content: Text('Failed to save transaction: ${e.toString()}'),
+          backgroundColor: Colors.red.shade700,
+        ),
       );
     }
   }
@@ -204,53 +212,56 @@ class _AddTransactionPersonScreenState
                         ),
                         const SizedBox(height: 14),
                       ],
-                      _fieldLabel('Full name'),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _fullNameController,
-                        textInputAction: TextInputAction.next,
-                        style: const TextStyle(
-                          color: _darkText,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                      if (!_isTracklyUser) ...[
+                        _fieldLabel('Full name'),
+                        const SizedBox(height: 6),
+                        TextFormField(
+                          controller: _fullNameController,
+                          textInputAction: TextInputAction.next,
+                          style: const TextStyle(
+                            color: _darkText,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          decoration: _inputDecoration(
+                            hint: "Enter person's name",
+                            prefixIcon: const Icon(
+                              Icons.person_outline_rounded,
+                              size: 20,
+                              color: _mutedText,
+                            ),
+                          ),
+                          validator: (v) {
+                            if (!_isTracklyUser &&
+                                (v == null || v.trim().isEmpty)) {
+                              return "Please enter person's name";
+                            }
+                            return null;
+                          },
                         ),
-                        decoration: _inputDecoration(
-                          hint: "Enter person's name",
-                          prefixIcon: const Icon(
-                            Icons.person_outline_rounded,
-                            size: 20,
-                            color: _mutedText,
+                        const SizedBox(height: 14),
+                        _fieldLabel('Phone number'),
+                        const SizedBox(height: 6),
+                        TextFormField(
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                          textInputAction: TextInputAction.next,
+                          style: const TextStyle(
+                            color: _darkText,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          decoration: _inputDecoration(
+                            hint: 'Enter phone number',
+                            prefixIcon: const Icon(
+                              Icons.phone_outlined,
+                              size: 19,
+                              color: _mutedText,
+                            ),
                           ),
                         ),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return "Please enter person's name";
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      _fieldLabel('Phone number'),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _phoneController,
-                        keyboardType: TextInputType.phone,
-                        textInputAction: TextInputAction.next,
-                        style: const TextStyle(
-                          color: _darkText,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        decoration: _inputDecoration(
-                          hint: 'Enter phone number',
-                          prefixIcon: const Icon(
-                            Icons.phone_outlined,
-                            size: 19,
-                            color: _mutedText,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
+                        const SizedBox(height: 14),
+                      ],
                       _fieldLabel('Category'),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
@@ -276,10 +287,10 @@ class _AddTransactionPersonScreenState
                         items: _categories
                             .map(
                               (cat) => DropdownMenuItem<String>(
-                            value: cat,
-                            child: Text(cat),
-                          ),
-                        )
+                                value: cat,
+                                child: Text(cat),
+                              ),
+                            )
                             .toList(),
                         onChanged: (val) =>
                             setState(() => _selectedCategory = val),
@@ -369,7 +380,7 @@ class _AddTransactionPersonScreenState
                                       ),
                                       Column(
                                         mainAxisAlignment:
-                                        MainAxisAlignment.center,
+                                            MainAxisAlignment.center,
                                         children: [
                                           GestureDetector(
                                             onTap: _incrementItems,
@@ -387,8 +398,8 @@ class _AddTransactionPersonScreenState
                                               color: _itemsCount > 1
                                                   ? _darkText
                                                   : _mutedText.withValues(
-                                                alpha: 0.4,
-                                              ),
+                                                      alpha: 0.4,
+                                                    ),
                                             ),
                                           ),
                                         ],
@@ -599,11 +610,7 @@ class _AddTransactionPersonScreenState
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: const [
-                    Icon(
-                      Icons.storefront_outlined,
-                      color: _darkText,
-                      size: 18,
-                    ),
+                    Icon(Icons.storefront_outlined, color: _darkText, size: 18),
                     SizedBox(width: 6),
                     Text(
                       'Merchant',
@@ -661,10 +668,7 @@ class _AddTransactionPersonScreenState
     );
   }
 
-  InputDecoration _inputDecoration({
-    required String hint,
-    Widget? prefixIcon,
-  }) {
+  InputDecoration _inputDecoration({required String hint, Widget? prefixIcon}) {
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(

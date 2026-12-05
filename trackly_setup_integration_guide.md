@@ -1,22 +1,21 @@
 # Trackly — Complete Database, Supabase & Flutter Setup Guide
 
-This guide walks you step-by-step through organizing your 5 SQL files, deploying them to Supabase, configuring the best Supabase settings, and connecting your **Trackly** Flutter app to your live database.
+This guide covers deploying the SQL files in `databasev2.1/` and connecting the **Trackly** Flutter app to Supabase.
 
 ---
 
 ## Step 1: Organize Your Project Folder Structure
 
-Flutter does **not** run or bundle `.sql` files inside the mobile app. Instead, your SQL lives on Supabase's cloud PostgreSQL server, while your local `database/` folder acts as your team's blueprint, backup, and Git documentation.
-
-Place all 5 SQL files inside a `database/` folder at the root of your Flutter project (`T-Trackly/`):
+Flutter does **not** run or bundle `.sql` files inside the mobile app. The checked-in `databasev2.1/` files are deployment scripts for Supabase PostgreSQL.
 
 ```text
-T-Trackly/
-├── database/                         # Tracked in Git (ignored by Flutter builds)
+Trackly/
+├── databasev2.1/
+│   ├── 00_migrate_legacy_schema.sql # Data-preserving upgrade from the earlier schema
 │   ├── 01_schema.sql                 # Tables, constraints, and core indexes
 │   ├── 02_auth_and_triggers.sql      # Auth sync trigger, balance/debt guards, RPCs
 │   ├── 03_views_and_analytics.sql    # Dashboard views & period-filtered Analytics RPC
-│   ├── 04_supabase_rls.sql           # Row Level Security, role grants, view security
+│   ├── 04_rls_and_seed.sql           # Row Level Security and grants
 │   └── 05_seed_data.sql              # Global categories & 2026–2027 Egyptian holidays
 ├── lib/
 │   ├── main.dart                     # Initializes Supabase
@@ -27,29 +26,32 @@ T-Trackly/
 └── TRACKLY_SETUP_GUIDE.md            # This guide
 ```
 
-> **Note on `05_seed_data.sql`:** Put your global `categories` `INSERT` and your expanded 2026–2027 `public_holidays` `INSERT` inside `05_seed_data.sql`. You do not need the old `04_rls_and_seed.sql` anymore.
-
 ---
 
-## Step 2: Deploy the 5 SQL Files to Supabase (In Exact Order)
+## Step 2: Deploy the SQL Files to Supabase
 
 1. Log in to [Supabase](https://supabase.com/) and open your **Trackly** project.
 2. In the left sidebar, click **SQL Editor** → **New query**.
-3. *(Optional — Only if you already have old test tables in Supabase and want a 100% clean slate)*, run this first:
-   ```sql
-   DROP SCHEMA public CASCADE;
-   CREATE SCHEMA public;
-   GRANT ALL ON SCHEMA public TO postgres, anon, authenticated, service_role;
-   ```
-4. Now copy, paste, and **Run** each file **one by one, in this exact order**:
+3. For a new project only, copy, paste, and **Run** each file one by one in this exact order. Do not run destructive schema-drop commands against a database containing data:
 
 | Order | File Name | What It Creates | What to Expect |
 | :---: | :--- | :--- | :--- |
 | **1** | `01_schema.sql` | 11 tables + indexes | If Supabase warns about RLS, click **Run without RLS** or **Run and enable RLS** (File 4 configures RLS properly). |
 | **2** | `02_auth_and_triggers.sql` | Auto-profile trigger, wallet/debt trigger, 4 RPCs | `Success. No rows returned` |
 | **3** | `03_views_and_analytics.sql` | 6 views + `fn_get_analytics_dashboard` RPC | `Success. No rows returned` |
-| **4** | `04_supabase_rls.sql` | RLS policies, least-privilege grants, `security_invoker` | `Success. No rows returned` |
+| **4** | `04_rls_and_seed.sql` | RLS policies, least-privilege grants, `security_invoker` | `Success. No rows returned` |
 | **5** | `05_seed_data.sql` | Default categories (incl. `Bills`) + Egyptian holidays | `Success. No rows returned` |
+
+For an existing installation created with the earlier Trackly schema, first run
+`00_migrate_legacy_schema.sql` to add/backfill the v2.1 columns and values. Then
+run `02_auth_and_triggers.sql`, `03_views_and_analytics.sql`, and
+`04_rls_and_seed.sql` in that order. This removes the old signup and repayment
+triggers before creating their v2.1 replacements. Do not rerun `01_schema.sql`
+or drop the schema on an existing installation. Run `05_seed_data.sql` if the
+default categories or holiday data are missing.
+
+The earlier schema had no stored wallet balances, so the migration initializes
+those new fields to zero; existing v2.1 balances are retained.
 
 ### Quick Verification in SQL Editor
 Run these two quick checks in the SQL Editor to confirm everything is locked down and seeded:
@@ -83,7 +85,7 @@ Supabase Auth (`auth.users`) automatically hashes all passwords with **bcrypt**�
    * **Project URL** (e.g., `https://abcdefghijklm.supabase.co`)
    * **Publishable Key** (`sb_publishable_...` or `anon` public key)
 
-> **Security Rule:** **NEVER** put your `service_role` / Secret key inside your Flutter app. Your Flutter app should only ever use the **Publishable / `anon` key**, because Row Level Security (`04_supabase_rls.sql`) protects every user's data.
+> **Security Rule:** **NEVER** put your `service_role` / Secret key inside your Flutter app. Your Flutter app should only ever use the **Publishable / `anon` key**, because Row Level Security (`04_rls_and_seed.sql`) protects every user's data.
 
 ---
 

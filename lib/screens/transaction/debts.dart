@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../models/debt_model.dart';
 import '../../services/database_service.dart';
 
@@ -62,9 +63,12 @@ class _DebtsScreenState extends State<DebtsScreen> {
         _dbDebts = debts;
         _isLoading = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to load debts: $error')));
     }
   }
 
@@ -303,7 +307,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                         decoration: _inputDecoration(
                           label: isTracklyUser
                               ? 'Phone (Optional for T-User)'
-                              : 'Phone (Required)',
+                              : 'Phone (Optional)',
                           hint: isTracklyUser
                               ? 'Optional phone number'
                               : 'Enter phone number',
@@ -347,17 +351,43 @@ class _DebtsScreenState extends State<DebtsScreen> {
                       child: ElevatedButton(
                         onPressed: () async {
                           final username = usernameCtrl.text.trim();
-                          final amount = int.tryParse(amountCtrl.text.trim()) ?? 0;
+                          final amount =
+                              int.tryParse(amountCtrl.text.trim()) ?? 0;
+                          final dueDateText = deadlineCtrl.text.trim();
+                          final dueDate = dueDateText.isEmpty
+                              ? null
+                              : DateTime.tryParse(dueDateText);
                           if (username.isEmpty || amount <= 0) {
                             setSheetState(
-                              () => errorMessage = 'Please enter name and a valid amount.',
+                              () => errorMessage =
+                                  'Please enter name and a valid amount.',
+                            );
+                            return;
+                          }
+                          if (dueDateText.isNotEmpty && dueDate == null) {
+                            setSheetState(
+                              () => errorMessage =
+                                  'Enter the due date as YYYY-MM-DD.',
+                            );
+                            return;
+                          }
+                          if (dueDate != null &&
+                              DateTime(
+                                dueDate.year,
+                                dueDate.month,
+                                dueDate.day,
+                              ).isBefore(DateUtils.dateOnly(DateTime.now()))) {
+                            setSheetState(
+                              () => errorMessage =
+                                  'Due date cannot be before today.',
                             );
                             return;
                           }
 
-                          final dirStr = effectiveDirection == _DebtDirection.borrow
-                              ? 'i_owe'
-                              : 'owed_to_me';
+                          final dirStr =
+                              effectiveDirection == _DebtDirection.borrow
+                              ? 'borrowing'
+                              : 'lending';
 
                           final navigator = Navigator.of(ctx);
                           final messenger = ScaffoldMessenger.of(context);
@@ -366,13 +396,23 @@ class _DebtsScreenState extends State<DebtsScreen> {
                             await DatabaseService.createDebt(
                               counterpartyName: username,
                               direction: dirStr,
+                              counterpartyType: isInstitute
+                                  ? 'entity'
+                                  : isTracklyUser
+                                  ? 'trackly_user'
+                                  : 'external_person',
                               amount: amount.toDouble(),
+                              phone: phoneCtrl.text.trim().isEmpty
+                                  ? null
+                                  : phoneCtrl.text.trim(),
+                              dueDate: dueDate,
                               note: isInstitute ? 'Institute Loan' : null,
                             );
                             navigator.pop(true);
                           } catch (e) {
                             setSheetState(
-                              () => errorMessage = 'Failed to create debt: ${e.toString()}',
+                              () => errorMessage =
+                                  'Failed to create debt: ${e.toString()}',
                             );
                             messenger.showSnackBar(
                               SnackBar(
@@ -540,7 +580,11 @@ class _DebtsScreenState extends State<DebtsScreen> {
           const Spacer(),
           IconButton(
             onPressed: () => _openAddDebtSheet(),
-            icon: const Icon(Icons.add_circle_outline_rounded, color: _plumMid, size: 24),
+            icon: const Icon(
+              Icons.add_circle_outline_rounded,
+              color: _plumMid,
+              size: 24,
+            ),
           ),
         ],
       ),
@@ -581,7 +625,10 @@ class _DebtsScreenState extends State<DebtsScreen> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(20),
@@ -622,7 +669,10 @@ class _DebtsScreenState extends State<DebtsScreen> {
                     children: [
                       const Text(
                         'Total Borrowed (I Owe)',
-                        style: TextStyle(color: Color(0xFFE8D4E3), fontSize: 10.5),
+                        style: TextStyle(
+                          color: Color(0xFFE8D4E3),
+                          fontSize: 10.5,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -650,7 +700,10 @@ class _DebtsScreenState extends State<DebtsScreen> {
                     children: [
                       const Text(
                         'Total Lent (Owed to Me)',
-                        style: TextStyle(color: Color(0xFFE8D4E3), fontSize: 10.5),
+                        style: TextStyle(
+                          color: Color(0xFFE8D4E3),
+                          fontSize: 10.5,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -677,14 +730,17 @@ class _DebtsScreenState extends State<DebtsScreen> {
       children: [
         Expanded(
           child: ElevatedButton.icon(
-            onPressed: () => _openAddDebtSheet(initialDirection: _DebtDirection.borrow),
+            onPressed: () =>
+                _openAddDebtSheet(initialDirection: _DebtDirection.borrow),
             icon: const Icon(Icons.south_west_rounded, size: 18),
             label: const Text('Add Borrow'),
             style: ElevatedButton.styleFrom(
               backgroundColor: _plumDeep,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
               elevation: 0,
             ),
           ),
@@ -692,7 +748,8 @@ class _DebtsScreenState extends State<DebtsScreen> {
         const SizedBox(width: 10),
         Expanded(
           child: OutlinedButton.icon(
-            onPressed: () => _openAddDebtSheet(initialDirection: _DebtDirection.lend),
+            onPressed: () =>
+                _openAddDebtSheet(initialDirection: _DebtDirection.lend),
             icon: const Icon(Icons.north_east_rounded, size: 18),
             label: const Text('Add Lend'),
             style: OutlinedButton.styleFrom(
@@ -700,7 +757,9 @@ class _DebtsScreenState extends State<DebtsScreen> {
               backgroundColor: Colors.white,
               side: const BorderSide(color: _borderSoft, width: 1.2),
               padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ),
@@ -710,10 +769,16 @@ class _DebtsScreenState extends State<DebtsScreen> {
 
   Widget _buildFilterTabs() {
     final tabs = [
-      MapEntry(_DebtFilterTab.all, 'Active (${_dbDebts.where((d) => d.status != 'settled').length})'),
+      MapEntry(
+        _DebtFilterTab.all,
+        'Active (${_dbDebts.where((d) => d.status != 'settled').length})',
+      ),
       MapEntry(_DebtFilterTab.borrow, 'I Owe'),
       MapEntry(_DebtFilterTab.lend, 'Owed to Me'),
-      MapEntry(_DebtFilterTab.settled, 'Settled (${_dbDebts.where((d) => d.status == 'settled').length})'),
+      MapEntry(
+        _DebtFilterTab.settled,
+        'Settled (${_dbDebts.where((d) => d.status == 'settled').length})',
+      ),
     ];
 
     return SingleChildScrollView(
@@ -735,7 +800,9 @@ class _DebtsScreenState extends State<DebtsScreen> {
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
               ),
               side: BorderSide(color: isSelected ? _plumDeep : _borderSoft),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
               showCheckmark: false,
             ),
           );
@@ -756,11 +823,19 @@ class _DebtsScreenState extends State<DebtsScreen> {
         ),
         child: const Column(
           children: [
-            Icon(Icons.check_circle_outline_rounded, size: 36, color: _mutedText),
+            Icon(
+              Icons.check_circle_outline_rounded,
+              size: 36,
+              color: _mutedText,
+            ),
             SizedBox(height: 8),
             Text(
               'No debt records in this tab',
-              style: TextStyle(color: _mutedText, fontSize: 13.5, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: _mutedText,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),
@@ -821,14 +896,19 @@ class _DebtsScreenState extends State<DebtsScreen> {
                           color: _plumDark,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          decoration: isSettled ? TextDecoration.lineThrough : null,
+                          decoration: isSettled
+                              ? TextDecoration.lineThrough
+                              : null,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: isBorrow ? _roseChip : _greenSoft,
                         borderRadius: BorderRadius.circular(8),
@@ -861,7 +941,9 @@ class _DebtsScreenState extends State<DebtsScreen> {
               Text(
                 '${_formatWhole(record.remainingAmount.toInt())} EGP',
                 style: TextStyle(
-                  color: isSettled ? _mutedText : (isBorrow ? _dangerText : _greenText),
+                  color: isSettled
+                      ? _mutedText
+                      : (isBorrow ? _dangerText : _greenText),
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
@@ -871,7 +953,10 @@ class _DebtsScreenState extends State<DebtsScreen> {
                 onTap: () => _toggleSettle(record),
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: isSettled ? _greenSoft : _rosePill,
                     borderRadius: BorderRadius.circular(8),

@@ -32,6 +32,26 @@ void main() {
         );
       },
     );
+
+    test('rejects usernames longer than the database column before RPC', () {
+      expect(
+        () => AuthService.signUp(
+          email: 'person@example.com',
+          password: 'password',
+          username: List.filled(51, 'u').join(),
+          firstName: 'First',
+          lastName: 'Last',
+          dob: DateTime(1990),
+        ),
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.message,
+            'message',
+            'Username must be between 1 and 50 characters.',
+          ),
+        ),
+      );
+    });
   });
 
   group('Trackly Data Models Unit Tests', () {
@@ -94,8 +114,22 @@ void main() {
 
       expect(tx.transactionId, 101);
       expect(tx.amount, 840.50);
+      expect(tx.flowDirection, 'outcome');
       expect(tx.merchantName, 'Gourmet Supermarket');
       expect(tx.categoryName, 'Food & Dining');
+    });
+
+    test('TransactionModel maps savings withdrawals as income flow', () {
+      final tx = TransactionModel.fromMap({
+        'transaction_id': 102,
+        'user_id': 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+        'category_id': 8,
+        'tx_type': 'savings_withdraw',
+        'amount': 50.0,
+        'occurred_at': '2024-11-25T18:42:00Z',
+      });
+
+      expect(tx.flowDirection, 'income');
     });
 
     test('DebtModel.fromMap parses debt entry correctly', () {
@@ -117,6 +151,26 @@ void main() {
       expect(debt.direction, 'i_owe');
       expect(debt.principalAmount, 500.0);
       expect(debt.counterpartyName, 'Ali Hassan');
+    });
+
+    test('DebtModel maps database direction and view counterparty fields', () {
+      final debt = DebtModel.fromMap({
+        'debt_id': 202,
+        'user_id': 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+        'counterparty_user_id': 'c47ac10b-58cc-4372-a567-0e02b2c3d479',
+        'counterparty_contact_id': null,
+        'counterparty_name': 'Mona Hassan',
+        'direction': 'lending',
+        'principal_amount': 250.0,
+        'remaining_amount': 250.0,
+        'status': 'open',
+        'due_date': null,
+        'created_at': '2024-11-20T10:00:00Z',
+      });
+
+      expect(debt.direction, 'owed_to_me');
+      expect(debt.counterpartyName, 'Mona Hassan');
+      expect(debt.counterpartyUserId, 'c47ac10b-58cc-4372-a567-0e02b2c3d479');
     });
   });
 }

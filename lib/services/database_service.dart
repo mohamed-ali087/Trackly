@@ -14,6 +14,44 @@ class DatabaseService {
     return user.id;
   }
 
+  static Future<int> _getOrCreateCategory({
+    required String name,
+    required String categoryType,
+  }) async {
+    final normalizedName = name.trim();
+    final ownCategory = await _supabase
+        .from('categories')
+        .select('category_id')
+        .eq('user_id', _currentUserId)
+        .eq('name', normalizedName)
+        .maybeSingle();
+    if (ownCategory != null) {
+      return (ownCategory['category_id'] as num).toInt();
+    }
+
+    final globalCategory = await _supabase
+        .from('categories')
+        .select('category_id')
+        .isFilter('user_id', null)
+        .eq('name', normalizedName)
+        .eq('category_type', categoryType)
+        .maybeSingle();
+    if (globalCategory != null) {
+      return (globalCategory['category_id'] as num).toInt();
+    }
+
+    final createdCategory = await _supabase
+        .from('categories')
+        .insert({
+          'user_id': _currentUserId,
+          'name': normalizedName,
+          'category_type': categoryType,
+        })
+        .select('category_id')
+        .single();
+    return (createdCategory['category_id'] as num).toInt();
+  }
+
   // ==========================================
   // CATEGORIES
   // ==========================================
@@ -56,7 +94,8 @@ class DatabaseService {
           *,
           merchants(name),
           categories(name),
-          external_contacts(full_name)
+          external_contacts(full_name),
+          debts(direction)
         ''')
         .eq('user_id', _currentUserId)
         .order('occurred_at', ascending: false)
@@ -66,73 +105,62 @@ class DatabaseService {
   }
 
   static Future<Map<String, dynamic>> getSummary() async {
-    final res = await _supabase
-        .from('transactions')
-        .select('tx_type, amount, occurred_at')
-        .eq('user_id', _currentUserId);
+    final userId = _currentUserId;
+    final homeSummary = await _supabase
+        .from('vw_home_summary')
+        .select('available_balance, savings_balance, this_week_spent, due_soon')
+        .eq('user_id', userId)
+        .maybeSingle();
+    if (homeSummary == null) {
+      throw const AuthException('Your Trackly profile could not be found.');
+    }
+
+    final history = await _supabase
+        .from('vw_user_transaction_history')
+        .select('flow_direction, signed_amount')
+        .eq('user_id', userId);
 
     double totalIncome = 0;
     double totalExpense = 0;
-    double totalSavings = 0;
-    double weeklySpent = 0;
-
-    final now = DateTime.now();
-    final sevenDaysAgo = now.subtract(const Duration(days: 7));
-
-    for (final row in res as List) {
-      final type = row['tx_type'] as String;
-      final amount = (row['amount'] as num).toDouble();
-      final occurredAt = DateTime.parse(row['occurred_at'] as String);
-
-      if (type == 'income') {
-        totalIncome += amount;
-      } else if (type == 'expense' || type == 'debt_given') {
-        totalExpense += amount;
-        if (occurredAt.isAfter(sevenDaysAgo)) {
-          weeklySpent += amount;
-        }
-      } else if (type == 'savings') {
-        totalSavings += amount;
+    for (final row in history as List) {
+      final signedAmount = (row['signed_amount'] as num).toDouble();
+      if (row['flow_direction'] == 'income') {
+        totalIncome += signedAmount;
+      } else {
+        totalExpense += signedAmount.abs();
       }
     }
 
-    // Active debts summary from vw_active_debts
     final debtsRes = await _supabase
         .from('vw_active_debts')
-        .select()
-        .eq('user_id', _currentUserId)
-        .order('due_date', ascending: true);
+        .select('status')
+        .eq('user_id', userId)
+        .neq('status', 'settled');
+    final nextDue = homeSummary['due_soon'] as Map<String, dynamic>?;
 
-    int dueSoonCount = (debtsRes as List).length;
     String nextDueTitle = 'No upcoming bills';
     String nextDueSubtitle = 'All settled';
-
-    if (debtsRes.isNotEmpty) {
-      final first = debtsRes.first;
-      nextDueTitle = (first['note'] as String?)?.isNotEmpty == true
-          ? first['note'] as String
-          : (first['counterparty_name'] as String? ?? 'Upcoming Debt');
-      final days = (first['days_until_due'] as num?)?.toInt();
+    if (nextDue != null) {
+      nextDueTitle = nextDue['counterparty_name'] as String? ?? 'Upcoming debt';
+      final days = (nextDue['days_until_due'] as num?)?.toInt();
       if (days != null) {
-        if (days < 0) {
-          nextDueSubtitle = 'Overdue by ${days.abs()}d';
-        } else if (days == 0) {
-          nextDueSubtitle = 'Due Today';
-        } else {
-          nextDueSubtitle = 'In $days Days';
-        }
+        nextDueSubtitle = days < 0
+            ? 'Overdue by ${days.abs()}d'
+            : days == 0
+            ? 'Due Today'
+            : 'In $days Days';
       } else {
         nextDueSubtitle = 'Pending';
       }
     }
 
     return {
-      'balance': totalIncome - totalExpense - totalSavings,
+      'balance': (homeSummary['available_balance'] as num).toDouble(),
       'income': totalIncome,
       'expense': totalExpense,
-      'savings': totalSavings,
-      'weeklySpent': weeklySpent,
-      'dueSoonCount': dueSoonCount,
+      'savings': (homeSummary['savings_balance'] as num).toDouble(),
+      'weeklySpent': (homeSummary['this_week_spent'] as num).toDouble(),
+      'dueSoonCount': (debtsRes as List).length,
       'nextDueTitle': nextDueTitle,
       'nextDueSubtitle': nextDueSubtitle,
     };
@@ -145,46 +173,35 @@ class DatabaseService {
     required String merchantType,
     String? note,
   }) async {
-    // 1. Get or create category
-    final catRes = await _supabase
-        .from('categories')
-        .select('category_id')
-        .eq('name', categoryName)
-        .maybeSingle();
+    final categoryId = await _getOrCreateCategory(
+      name: categoryName,
+      categoryType: 'expense',
+    );
+    final inputType = merchantType.toLowerCase();
+    final databaseMerchantType = inputType.contains('supermarket')
+        ? 'supermarket'
+        : inputType.contains('restaurant') || inputType.contains('cafe')
+        ? 'restaurant'
+        : inputType.contains('retail') || inputType.contains('clothing')
+        ? 'local_store'
+        : inputType.contains('pharmacy')
+        ? 'pharmacy'
+        : inputType.contains('electronics')
+        ? 'online_store'
+        : 'other';
 
-    int categoryId;
-    if (catRes == null) {
-      final newCat = await _supabase
-          .from('categories')
-          .insert({
-            'user_id': _currentUserId,
-            'name': categoryName,
-            'category_type': 'expense',
-          })
-          .select('category_id')
-          .single();
-      categoryId = (newCat['category_id'] as num).toInt();
-    } else {
-      categoryId = (catRes['category_id'] as num).toInt();
-    }
-
-    // 2. Get or create merchant
     final merchRes = await _supabase
         .from('merchants')
         .select('merchant_id')
         .eq('name', merchantName)
+        .eq('merchant_type', databaseMerchantType)
         .maybeSingle();
 
     int merchantId;
     if (merchRes == null) {
       final newMerch = await _supabase
           .from('merchants')
-          .insert({
-            'name': merchantName,
-            'merchant_type': merchantType.toLowerCase().contains('supermarket')
-                ? 'supermarket'
-                : 'other',
-          })
+          .insert({'name': merchantName, 'merchant_type': databaseMerchantType})
           .select('merchant_id')
           .single();
       merchantId = (newMerch['merchant_id'] as num).toInt();
@@ -213,71 +230,82 @@ class DatabaseService {
     required double amount,
     required String categoryName,
     required String personName,
+    required bool isTracklyUser,
     String? phone,
+    String? productName,
+    int itemCount = 1,
     String? note,
   }) async {
-    // 1. Get or create external contact
-    final contactRes = await _supabase
-        .from('external_contacts')
-        .select('contact_id')
-        .eq('owner_user_id', _currentUserId)
-        .eq('full_name', personName)
-        .maybeSingle();
-
-    int contactId;
-    if (contactRes == null) {
-      final newContact = await _supabase
-          .from('external_contacts')
-          .insert({
-            'owner_user_id': _currentUserId,
-            'full_name': personName,
-            'phone_number': phone,
-          })
-          .select('contact_id')
-          .single();
-      contactId = (newContact['contact_id'] as num).toInt();
-    } else {
-      contactId = (contactRes['contact_id'] as num).toInt();
+    final normalizedPersonName = personName.trim();
+    if (normalizedPersonName.isEmpty) {
+      throw const AuthException('Enter a username or person name.');
+    }
+    if (amount <= 0) {
+      throw const AuthException(
+        'Transaction amount must be greater than zero.',
+      );
+    }
+    if (categoryName.trim().length > 50) {
+      throw const AuthException(
+        'Category name must be 50 characters or fewer.',
+      );
+    }
+    if (isTracklyUser && normalizedPersonName.length > 50) {
+      throw const AuthException('Username must be 50 characters or fewer.');
+    }
+    if (!isTracklyUser && normalizedPersonName.length > 100) {
+      throw const AuthException('Person name must be 100 characters or fewer.');
+    }
+    if (phone != null && phone.trim().length > 20) {
+      throw const AuthException('Phone number must be 20 characters or fewer.');
+    }
+    if ((productName?.trim().length ?? 0) > 150) {
+      throw const AuthException(
+        'Product name must be 150 characters or fewer.',
+      );
     }
 
-    // 2. Get or create category
-    final catRes = await _supabase
-        .from('categories')
-        .select('category_id')
-        .eq('name', categoryName)
-        .maybeSingle();
-
-    int categoryId;
-    if (catRes == null) {
-      final newCat = await _supabase
-          .from('categories')
-          .insert({
-            'user_id': _currentUserId,
-            'name': categoryName,
-            'category_type': 'expense',
-          })
-          .select('category_id')
-          .single();
-      categoryId = (newCat['category_id'] as num).toInt();
-    } else {
-      categoryId = (catRes['category_id'] as num).toInt();
+    final categoryId = await _getOrCreateCategory(
+      name: categoryName,
+      categoryType: 'expense',
+    );
+    final response = await _supabase.rpc(
+      'fn_add_transaction',
+      params: {
+        'p_amount': amount,
+        'p_category_id': categoryId,
+        'p_tx_type': 'expense',
+        'p_target_mode': 'person',
+        'p_is_trackly_user': isTracklyUser,
+        'p_username': isTracklyUser ? normalizedPersonName : null,
+        'p_person_name': isTracklyUser ? null : normalizedPersonName,
+        'p_person_phone': isTracklyUser ? null : phone?.trim(),
+        'p_product_name': productName?.trim().isEmpty == true
+            ? null
+            : productName?.trim(),
+        'p_item_qty': itemCount,
+        'p_note': note,
+      },
+    );
+    if (response is! num) {
+      throw const AuthException(
+        'The database did not return the new transaction ID.',
+      );
     }
 
-    // 3. Insert transaction
-    final txRes = await _supabase
+    final transaction = await _supabase
         .from('transactions')
-        .insert({
-          'user_id': _currentUserId,
-          'category_id': categoryId,
-          'tx_type': 'expense',
-          'counterparty_contact_id': contactId,
-          'amount': amount,
-          'note': note,
-        })
-        .select('*, external_contacts(full_name), categories(name)')
+        .select('''
+          *,
+          merchants(name),
+          categories(name),
+          external_contacts(full_name),
+          counterparty_user:users!transactions_counterparty_user_id_fkey(first_name, second_name),
+          debts(direction)
+        ''')
+        .eq('transaction_id', response.toInt())
         .single();
-
-    return TransactionModel.fromMap(txRes);
+    return TransactionModel.fromMap(transaction);
   }
 
   // ==========================================
@@ -288,7 +316,7 @@ class DatabaseService {
         .from('transactions')
         .select('*, categories(name)')
         .eq('user_id', _currentUserId)
-        .eq('tx_type', 'savings')
+        .inFilter('tx_type', ['savings_deposit', 'savings_withdraw'])
         .order('occurred_at', ascending: false);
 
     double total = 0.0;
@@ -301,8 +329,9 @@ class DatabaseService {
     for (final row in list) {
       final amount = (row['amount'] as num).toDouble();
       final occurredAt = DateTime.parse(row['occurred_at'] as String);
-      total += amount;
-      if (occurredAt.isAfter(startOfMonth) && amount > 0) {
+      final isDeposit = row['tx_type'] == 'savings_deposit';
+      total += isDeposit ? amount : -amount;
+      if (isDeposit && occurredAt.isAfter(startOfMonth)) {
         monthlyAdded += amount;
       }
     }
@@ -319,36 +348,16 @@ class DatabaseService {
     required bool isDeposit,
     String? note,
   }) async {
-    final catRes = await _supabase
-        .from('categories')
-        .select('category_id')
-        .eq('name', 'Savings')
-        .maybeSingle();
-
-    int categoryId;
-    if (catRes == null) {
-      final newCat = await _supabase
-          .from('categories')
-          .insert({
-            'user_id': _currentUserId,
-            'name': 'Savings',
-            'category_type': 'savings',
-          })
-          .select('category_id')
-          .single();
-      categoryId = (newCat['category_id'] as num).toInt();
-    } else {
-      categoryId = (catRes['category_id'] as num).toInt();
-    }
-
-    await _supabase.from('transactions').insert({
-      'user_id': _currentUserId,
-      'category_id': categoryId,
-      'tx_type': 'savings',
-      'amount': isDeposit ? amount : -amount,
-      'occurred_at': DateTime.now().toIso8601String(),
-      'note': note ?? (isDeposit ? 'Added to Savings' : 'Withdrawn from Savings'),
-    });
+    await _supabase.rpc(
+      'fn_transfer_savings',
+      params: {
+        'p_action': isDeposit ? 'deposit' : 'withdraw',
+        'p_amount': amount,
+        'p_vault_name': 'General Stash',
+        'p_note':
+            note ?? (isDeposit ? 'Added to Savings' : 'Withdrawn from Savings'),
+      },
+    );
   }
 
   // ==========================================
@@ -356,8 +365,8 @@ class DatabaseService {
   // ==========================================
   static Future<List<DebtModel>> getDebts() async {
     final res = await _supabase
-        .from('debts')
-        .select('*, external_contacts(full_name)')
+        .from('vw_active_debts')
+        .select()
         .eq('user_id', _currentUserId)
         .order('created_at', ascending: false);
 
@@ -366,46 +375,87 @@ class DatabaseService {
 
   static Future<DebtModel> createDebt({
     required String counterpartyName,
-    required String direction, // 'i_owe', 'owed_to_me'
+    required String direction,
+    required String counterpartyType,
     required double amount,
+    String? phone,
     DateTime? dueDate,
     String? note,
   }) async {
-    final contactRes = await _supabase
-        .from('external_contacts')
-        .select('contact_id')
-        .eq('owner_user_id', _currentUserId)
-        .eq('full_name', counterpartyName)
-        .maybeSingle();
+    final normalizedDirection = switch (direction) {
+      'i_owe' || 'borrowing' => 'borrowing',
+      'owed_to_me' || 'lending' => 'lending',
+      _ => throw const AuthException(
+        'Choose whether you are borrowing or lending.',
+      ),
+    };
+    if (!{
+      'trackly_user',
+      'external_person',
+      'entity',
+    }.contains(counterpartyType)) {
+      throw const AuthException('Unsupported debt counterparty type.');
+    }
+    if (counterpartyName.trim().isEmpty || amount <= 0) {
+      throw const AuthException('Enter a counterparty and a positive amount.');
+    }
+    final maxNameLength = switch (counterpartyType) {
+      'trackly_user' => 50,
+      'external_person' => 100,
+      'entity' => 120,
+      _ => 0,
+    };
+    if (counterpartyName.trim().length > maxNameLength) {
+      throw AuthException(
+        'Counterparty name must be $maxNameLength characters or fewer.',
+      );
+    }
+    if (phone != null && phone.trim().length > 20) {
+      throw const AuthException('Phone number must be 20 characters or fewer.');
+    }
+    if (dueDate != null) {
+      final today = DateTime.now();
+      final normalizedDueDate = DateTime(
+        dueDate.year,
+        dueDate.month,
+        dueDate.day,
+      );
+      if (normalizedDueDate.isBefore(
+        DateTime(today.year, today.month, today.day),
+      )) {
+        throw const AuthException('Due date cannot be before today.');
+      }
+    }
 
-    int contactId;
-    if (contactRes == null) {
-      final newContact = await _supabase
-          .from('external_contacts')
-          .insert({
-            'owner_user_id': _currentUserId,
-            'full_name': counterpartyName,
-          })
-          .select('contact_id')
-          .single();
-      contactId = (newContact['contact_id'] as num).toInt();
-    } else {
-      contactId = (contactRes['contact_id'] as num).toInt();
+    final debtId = await _supabase.rpc(
+      'fn_create_debt',
+      params: {
+        'p_direction': normalizedDirection,
+        'p_counterparty_type': counterpartyType,
+        'p_amount': amount,
+        'p_debt_date': DateTime.now().toIso8601String().split('T').first,
+        'p_due_date': dueDate?.toIso8601String().split('T').first,
+        'p_note': note,
+        'p_username': counterpartyType == 'trackly_user'
+            ? counterpartyName
+            : null,
+        'p_external_name': counterpartyType == 'external_person'
+            ? counterpartyName
+            : null,
+        'p_external_phone': counterpartyType == 'external_person'
+            ? phone
+            : null,
+        'p_entity_name': counterpartyType == 'entity' ? counterpartyName : null,
+      },
+    );
+    if (debtId is! num) {
+      throw const AuthException('The database did not return the new debt ID.');
     }
 
     final res = await _supabase
-        .from('debts')
-        .insert({
-          'user_id': _currentUserId,
-          'counterparty_contact_id': contactId,
-          'direction': direction,
-          'principal_amount': amount,
-          'remaining_amount': amount,
-          'status': 'open',
-          'due_date': dueDate?.toIso8601String().split('T').first,
-          'note': note,
-        })
-        .select('*, external_contacts(full_name)')
+        .from('vw_active_debts')
+        .select()
+        .eq('debt_id', debtId.toInt())
         .single();
 
     return DebtModel.fromMap(res);
@@ -416,27 +466,10 @@ class DatabaseService {
     required int debtId,
     required double amount,
   }) async {
-    final catRes = await _supabase
-        .from('categories')
-        .select('category_id')
-        .eq('name', 'Debt')
-        .maybeSingle();
-
-    int categoryId;
-    if (catRes == null) {
-      final newCat = await _supabase
-          .from('categories')
-          .insert({
-            'user_id': _currentUserId,
-            'name': 'Debt',
-            'category_type': 'debt',
-          })
-          .select('category_id')
-          .single();
-      categoryId = (newCat['category_id'] as num).toInt();
-    } else {
-      categoryId = (catRes['category_id'] as num).toInt();
-    }
+    final categoryId = await _getOrCreateCategory(
+      name: 'Debt',
+      categoryType: 'debt',
+    );
 
     await _supabase.from('transactions').insert({
       'user_id': _currentUserId,
@@ -533,100 +566,59 @@ class DatabaseService {
   // ==========================================
   // ANALYTICS & STATISTICS
   // ==========================================
-  static Future<Map<String, dynamic>> getAnalyticsStats(String periodFilter) async {
-    final now = DateTime.now();
-    DateTime cutoffDate;
-
-    if (periodFilter == 'weekly') {
-      cutoffDate = now.subtract(const Duration(days: 7));
-    } else if (periodFilter == 'monthly') {
-      cutoffDate = DateTime(now.year, now.month, 1);
-    } else {
-      cutoffDate = DateTime(2000, 1, 1);
+  static Future<Map<String, dynamic>> getAnalyticsStats(
+    String periodFilter,
+  ) async {
+    final normalizedPeriod = switch (periodFilter) {
+      'weekly' => 'weekly',
+      'monthly' => 'monthly',
+      'allTime' || 'all_time' => 'all_time',
+      _ => throw const AuthException('Unsupported analytics period.'),
+    };
+    final response = await _supabase.rpc(
+      'fn_get_analytics_dashboard',
+      params: {'p_period': normalizedPeriod},
+    );
+    if (response is! Map) {
+      throw const AuthException(
+        'The analytics service returned an invalid response.',
+      );
     }
 
-    // 1. Transactions query for period
-    final txRes = await _supabase
-        .from('transactions')
-        .select('*, categories(name)')
-        .eq('user_id', _currentUserId)
-        .gte('occurred_at', cutoffDate.toIso8601String());
+    final result = Map<String, dynamic>.from(response);
+    final categories = (result['categories'] as List<dynamic>? ?? const []);
+    final firstCategory = categories.isEmpty
+        ? null
+        : Map<String, dynamic>.from(categories.first as Map);
+    final categoryPercentage =
+        (firstCategory?['percentage'] as num?)?.toDouble() ?? 0;
+    final distribution =
+        (result['expense_distribution'] as List<dynamic>? ?? const []).map(
+          (row) => Map<String, dynamic>.from(row as Map),
+        );
 
-    final txList = txRes as List;
-    double totalExpenses = 0;
-    double totalIncome = 0;
-    int expenseCount = 0;
-
-    double normalSpent = 0; // Sun-Thu (day 0,1,2,3,4)
-    double weekendSpent = 0; // Fri-Sat (day 5,6)
-
-    for (final row in txList) {
-      final type = row['tx_type'] as String;
-      final amt = (row['amount'] as num).toDouble();
-      final date = DateTime.parse(row['occurred_at'] as String);
-
-      if (type == 'expense' || type == 'debt_given') {
-        totalExpenses += amt;
-        expenseCount++;
-
-        final dow = date.weekday; // 1 = Mon ... 7 = Sun
-        if (dow == DateTime.friday || dow == DateTime.saturday) {
-          weekendSpent += amt;
-        } else {
-          normalSpent += amt;
+    double spendFor(String bucket) {
+      for (final row in distribution) {
+        if (row['day_bucket'] == bucket) {
+          return (row['total_spent'] as num).toDouble();
         }
-      } else if (type == 'income') {
-        totalIncome += amt;
       }
+      return 0;
     }
-
-    // 2. Spending by Category View
-    final catRes = await _supabase
-        .from('vw_spending_by_category')
-        .select()
-        .eq('user_id', _currentUserId)
-        .order('total_spent', ascending: false);
-
-    String topCategory = 'Food & Dining';
-    double topCategoryRatio = 0.0;
-    String topCategoryPctStr = '0%';
-
-    if ((catRes as List).isNotEmpty) {
-      final first = catRes.first;
-      topCategory = first['category_name'] as String? ?? 'Food';
-      final pct = (first['pct_of_month'] as num?)?.toDouble() ?? 0.0;
-      topCategoryRatio = (pct / 100.0).clamp(0.0, 1.0);
-      topCategoryPctStr = '${pct.toStringAsFixed(0)}%';
-    }
-
-    // 3. Active Debts View
-    final debtsRes = await _supabase
-        .from('vw_active_debts')
-        .select()
-        .eq('user_id', _currentUserId);
-
-    double pendingTotal = 0.0;
-    final debtsList = debtsRes as List;
-    for (final d in debtsList) {
-      pendingTotal += (d['remaining_amount'] as num).toDouble();
-    }
-
-    final double avgWeeklyVal = periodFilter == 'weekly'
-        ? totalExpenses
-        : (periodFilter == 'monthly' ? totalExpenses / 4.0 : totalExpenses / 52.0);
 
     return {
-      'avgWeekly': avgWeeklyVal,
-      'totalExpenses': totalExpenses,
-      'txCount': expenseCount,
-      'totalIncome': totalIncome,
-      'topCategory': topCategory,
-      'topCategoryRatio': topCategoryRatio,
-      'topCategoryPctStr': topCategoryPctStr,
-      'pendingTotal': pendingTotal,
-      'pendingCount': debtsList.length,
-      'normalSpent': normalSpent,
-      'weekendSpent': weekendSpent,
+      'avgWeekly': (result['avg_weekly_expense'] as num?)?.toDouble() ?? 0,
+      'totalExpenses': (result['total_expenses'] as num?)?.toDouble() ?? 0,
+      'txCount': (result['expense_tx_count'] as num?)?.toInt() ?? 0,
+      'totalIncome': (result['total_income'] as num?)?.toDouble() ?? 0,
+      'topCategory': firstCategory?['category_name'] as String? ?? 'Food',
+      'topCategoryRatio': (categoryPercentage / 100).clamp(0.0, 1.0),
+      'topCategoryPctStr': '${categoryPercentage.toStringAsFixed(0)}%',
+      'pendingTotal': (result['pending_clearance'] as num?)?.toDouble() ?? 0,
+      'pendingCount': (result['pending_count'] as num?)?.toInt() ?? 0,
+      'normalSpent': spendFor('Normal'),
+      'weekendSpent': spendFor('Weekends'),
+      'holidaySpent': spendFor('Holidays'),
     };
   }
 }

@@ -7,10 +7,9 @@
 -- 1. USER PROFILE WITH LIVE [age]
 CREATE OR REPLACE VIEW public.vw_user_profiles AS
 SELECT
-    user_id, username, email, first_name, second_name,
-    dob,
+    user_id, username, first_name, second_name, dob,
     EXTRACT(YEAR FROM AGE(CURRENT_DATE, dob))::INT AS age,
-    is_working, dependents_count, currency_code,
+    is_working, dependents_count, email, currency_code,
     available_balance, savings_balance
 FROM public.users;
 
@@ -73,24 +72,27 @@ SELECT
     d.debt_id,
     d.user_id,
     d.direction,
-    d.counterparty_type,
+    d.counterparty_type::TEXT AS counterparty_type,
     COALESCE(
         cu.first_name || ' ' || cu.second_name,
         ec.full_name,
         d.counterparty_entity_name
     ) AS counterparty_name,
+    d.principal_amount,
+    d.remaining_amount,
+    d.status,
+    d.due_date,
+    (d.due_date - CURRENT_DATE) AS days_until_due,
+    d.note,
     cu.username AS counterparty_username,
     COALESCE(
         (SELECT up.phone_number FROM public.user_phones up WHERE up.user_id = cu.user_id ORDER BY up.is_primary DESC LIMIT 1),
         ec.phone_number
     ) AS counterparty_phone,
-    d.principal_amount,
-    d.remaining_amount,
-    d.status,
     d.debt_date,
-    d.due_date,
-    (d.due_date - CURRENT_DATE) AS days_until_due,
-    d.note
+    d.counterparty_user_id,
+    d.counterparty_contact_id,
+    d.created_at
 FROM public.debts d
 LEFT JOIN public.users cu             ON cu.user_id = d.counterparty_user_id
 LEFT JOIN public.external_contacts ec ON ec.contact_id = d.counterparty_contact_id;
@@ -140,9 +142,14 @@ DECLARE
     v_income     NUMERIC(12,2);
     v_pending    NUMERIC(12,2);
     v_due_week   INT;
+    v_pending_count INT;
     v_categories JSONB;
     v_dist       JSONB;
 BEGIN
+    IF p_period IS NULL OR p_period NOT IN ('weekly', 'monthly', 'all_time') THEN
+        RAISE EXCEPTION 'Unsupported analytics period: %', p_period;
+    END IF;
+
     IF p_period = 'weekly' THEN
         v_start_date := DATE_TRUNC('week', NOW());
         v_weeks := 1;
@@ -171,8 +178,9 @@ BEGIN
 
     -- Pending Clearance (Unpaid Debts)
     SELECT COALESCE(SUM(remaining_amount), 0),
+           COUNT(*),
            COUNT(*) FILTER (WHERE due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 7)
-      INTO v_pending, v_due_week
+      INTO v_pending, v_pending_count, v_due_week
       FROM public.debts
      WHERE user_id = auth.uid() AND status <> 'settled' AND direction = 'borrowing';
 
@@ -227,6 +235,7 @@ BEGIN
         'total_income', v_income,
         'net_period_savings', (v_income - v_expenses),
         'pending_clearance', v_pending,
+        'pending_count', v_pending_count,
         'payments_due_this_week', v_due_week,
         'categories', v_categories,
         'expense_distribution', v_dist

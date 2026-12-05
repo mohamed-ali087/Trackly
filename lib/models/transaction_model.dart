@@ -3,6 +3,7 @@ class TransactionModel {
   final String userId;
   final int categoryId;
   final String txType; // 'expense', 'income', 'savings', 'debt_given', 'debt_received', 'debt_repayment'
+  final String flowDirection;
   final int? merchantId;
   final String? counterpartyUserId;
   final int? counterpartyContactId;
@@ -19,6 +20,7 @@ class TransactionModel {
     required this.userId,
     required this.categoryId,
     required this.txType,
+    required this.flowDirection,
     this.merchantId,
     this.counterpartyUserId,
     this.counterpartyContactId,
@@ -32,11 +34,28 @@ class TransactionModel {
   });
 
   factory TransactionModel.fromMap(Map<String, dynamic> map) {
+    final txType = map['tx_type'] as String;
+    final debt = map['debts'] as Map<String, dynamic>?;
+    final flowDirection =
+        map['flow_direction'] as String? ??
+        switch (txType) {
+          'income' || 'debt_received' || 'savings_withdraw' => 'income',
+          'debt_repayment' when debt?['direction'] == 'lending' => 'income',
+          _ => 'outcome',
+        };
+    final counterpartyUser = map['counterparty_user'] as Map<String, dynamic>?;
+    final counterpartyName =
+        map['external_contacts']?['full_name'] as String? ??
+        (counterpartyUser == null
+            ? null
+            : '${counterpartyUser['first_name']} ${counterpartyUser['second_name']}');
+
     return TransactionModel(
       transactionId: (map['transaction_id'] as num).toInt(),
       userId: map['user_id'] as String,
       categoryId: (map['category_id'] as num).toInt(),
-      txType: map['tx_type'] as String,
+      txType: txType,
+      flowDirection: flowDirection,
       merchantId: (map['merchant_id'] as num?)?.toInt(),
       counterpartyUserId: map['counterparty_user_id'] as String?,
       counterpartyContactId: (map['counterparty_contact_id'] as num?)?.toInt(),
@@ -44,9 +63,13 @@ class TransactionModel {
       amount: (map['amount'] as num).toDouble(),
       occurredAt: DateTime.parse(map['occurred_at'] as String),
       note: map['note'] as String?,
-      merchantName: map['merchants'] != null ? map['merchants']['name'] as String? : null,
-      counterpartyName: map['external_contacts'] != null ? map['external_contacts']['full_name'] as String? : null,
-      categoryName: map['categories'] != null ? map['categories']['name'] as String? : null,
+      merchantName: map['merchants'] != null
+          ? map['merchants']['name'] as String?
+          : null,
+      counterpartyName: counterpartyName,
+      categoryName: map['categories'] != null
+          ? map['categories']['name'] as String?
+          : null,
     );
   }
 }
