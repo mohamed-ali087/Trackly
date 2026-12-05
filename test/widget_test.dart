@@ -3,8 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:trackly/main.dart';
 
 void main() {
-  testWidgets('Login screen renders and validates empty fields',
-      (WidgetTester tester) async {
+  testWidgets('Login screen renders and validates empty fields', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
