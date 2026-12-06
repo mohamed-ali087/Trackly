@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../services/database_service.dart';
-import '../../utils/user_friendly_error.dart';
+import '../../../services/database_service.dart';
+import '../../../utils/user_friendly_error.dart';
 
 class TracklyColors {
   static const Color plumDark = Color(0xFF3A0D2C);
@@ -24,15 +24,20 @@ enum TimeFilter { weekly, monthly, allTime }
 
 class StatisticsScreen extends StatefulWidget {
   final bool embedInShell;
+  final TimeFilter initialFilter;
 
-  const StatisticsScreen({super.key, this.embedInShell = false});
+  const StatisticsScreen({
+    super.key,
+    this.embedInShell = false,
+    this.initialFilter = TimeFilter.allTime,
+  });
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
 }
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
-  TimeFilter _selectedFilter = TimeFilter.allTime;
+  late TimeFilter _selectedFilter;
   int _navIndex = 0;
   bool _isLoading = true;
 
@@ -40,7 +45,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   double _totalExpenses = 0.0;
   int _txCount = 0;
   double _totalIncome = 0.0;
-  String _topCategory = 'Food & Dining';
+  String _topCategory = 'Food';
   double _topCategoryRatio = 0.0;
   String _topCategoryPctStr = '0%';
   double _pendingTotal = 0.0;
@@ -52,15 +57,18 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedFilter = widget.initialFilter;
     _loadStats();
   }
 
   Future<void> _loadStats() async {
     setState(() => _isLoading = true);
     try {
-      final String periodKey = _selectedFilter == TimeFilter.weekly
-          ? 'weekly'
-          : (_selectedFilter == TimeFilter.monthly ? 'monthly' : 'all_time');
+      final String periodKey = switch (_selectedFilter) {
+        TimeFilter.weekly => 'weekly',
+        TimeFilter.monthly => 'monthly',
+        TimeFilter.allTime => 'all_time',
+      };
 
       final stats = await DatabaseService.getAnalyticsStats(periodKey);
 
@@ -636,40 +644,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Flexible(
-                        child: Text(
-                          'Top Category',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: TracklyColors.plumDark,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: TracklyColors.rosePill,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          _topCategory,
-                          style: const TextStyle(
-                            color: TracklyColors.plumMid,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
+                  const Text(
+                    'Top Category',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: TracklyColors.plumDark,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Center(
@@ -744,9 +727,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
+                    const Text(
                       'Upcoming debts &\nopen bills',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: TracklyColors.textMuted,
                         fontSize: 12,
                         height: 1.25,
@@ -898,130 +881,49 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           border: Border.all(color: TracklyColors.roseSoft),
           boxShadow: [
             BoxShadow(
-              color: TracklyColors.plumDark.withValues(alpha: 0.06),
+              color: TracklyColors.plumMid.withValues(alpha: 0.06),
               blurRadius: 16,
-              offset: const Offset(0, 4),
+              offset: const Offset(0, 6),
             ),
           ],
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _NavIconButton(
-              icon: Icons.bar_chart_rounded,
-              selected: _navIndex == 0,
-              onTap: () => setState(() => _navIndex = 0),
+            IconButton(
+              onPressed: () => setState(() => _navIndex = 0),
+              icon: Icon(
+                Icons.bar_chart_rounded,
+                color: _navIndex == 0
+                    ? TracklyColors.plumMid
+                    : TracklyColors.textMuted,
+              ),
             ),
-            _NavIconButton(
-              icon: Icons.home_outlined,
-              selected: _navIndex == 1,
-              onTap: () {
+            IconButton(
+              onPressed: () {
                 setState(() => _navIndex = 1);
                 Navigator.pushReplacementNamed(context, '/dashboard');
               },
+              icon: Icon(
+                Icons.home_outlined,
+                color: _navIndex == 1
+                    ? TracklyColors.plumMid
+                    : TracklyColors.textMuted,
+              ),
             ),
-            _NavIconButton(
-              icon: Icons.person_outline_rounded,
-              selected: _navIndex == 2,
-              onTap: () {
+            IconButton(
+              onPressed: () {
                 setState(() => _navIndex = 2);
                 Navigator.pushReplacementNamed(context, '/profile');
               },
+              icon: Icon(
+                Icons.person_outline_rounded,
+                color: _navIndex == 2
+                    ? TracklyColors.plumMid
+                    : TracklyColors.textMuted,
+              ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _VerticalColumnBarItem extends StatelessWidget {
-  final String amount;
-  final Color barColor;
-  final double barHeight;
-  final String label;
-  final String percent;
-
-  const _VerticalColumnBarItem({
-    required this.amount,
-    required this.barColor,
-    required this.barHeight,
-    required this.label,
-    required this.percent,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            amount,
-            style: const TextStyle(
-              color: TracklyColors.plumDark,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          width: 48,
-          height: barHeight,
-          decoration: BoxDecoration(
-            color: barColor,
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          label,
-          style: const TextStyle(
-            color: TracklyColors.plumDark,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        Text(
-          percent,
-          style: const TextStyle(
-            color: TracklyColors.textMuted,
-            fontSize: 11.5,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _NavIconButton extends StatelessWidget {
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _NavIconButton({
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.all(11),
-        decoration: BoxDecoration(
-          color: selected ? TracklyColors.roseChipActive : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Icon(
-          icon,
-          size: 22,
-          color: selected ? TracklyColors.plumMid : TracklyColors.textMuted,
         ),
       ),
     );
@@ -1029,27 +931,24 @@ class _NavIconButton extends StatelessWidget {
 }
 
 class _CardContainer extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
+  const _CardContainer({required this.child, this.padding});
 
-  const _CardContainer({
-    required this.child,
-    this.padding = const EdgeInsets.all(14),
-  });
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: padding,
+      padding: padding ?? const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: TracklyColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: TracklyColors.roseSoft),
         boxShadow: [
           BoxShadow(
-            color: TracklyColors.plumDark.withValues(alpha: 0.04),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            color: TracklyColors.plumMid.withValues(alpha: 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -1059,40 +958,102 @@ class _CardContainer extends StatelessWidget {
 }
 
 class _TopCategoryDonutPainter extends CustomPainter {
-  final double ratio;
-
   const _TopCategoryDonutPainter({required this.ratio});
+
+  final double ratio;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final effectiveRatio = ratio <= 0 ? 0.05 : ratio;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 14;
-
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = (size.width - 14) / 2;
-
-    paint.color = TracklyColors.plumMid;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      0,
-      effectiveRatio * 6.28,
-      false,
-      paint,
+    const strokeWidth = 10.0;
+    final rect = Rect.fromLTWH(
+      strokeWidth / 2,
+      strokeWidth / 2,
+      size.width - strokeWidth,
+      size.height - strokeWidth,
     );
 
-    paint.color = TracklyColors.rosePill;
+    final trackPaint = Paint()
+      ..color = TracklyColors.roseSoft
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    final progressPaint = Paint()
+      ..color = TracklyColors.plumMid
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = strokeWidth;
+
+    canvas.drawArc(rect, 0, 6.2831853, false, trackPaint);
     canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      effectiveRatio * 6.28,
-      (1 - effectiveRatio) * 6.28,
+      rect,
+      -1.5707963,
+      6.2831853 * ratio.clamp(0.0, 1.0),
       false,
-      paint,
+      progressPaint,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _TopCategoryDonutPainter oldDelegate) =>
-      oldDelegate.ratio != ratio;
+  bool shouldRepaint(covariant _TopCategoryDonutPainter oldDelegate) {
+    return oldDelegate.ratio != ratio;
+  }
+}
+
+class _VerticalColumnBarItem extends StatelessWidget {
+  const _VerticalColumnBarItem({
+    required this.amount,
+    required this.barColor,
+    required this.barHeight,
+    required this.label,
+    required this.percent,
+  });
+
+  final String amount;
+  final Color barColor;
+  final double barHeight;
+  final String label;
+  final String percent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          amount,
+          style: const TextStyle(
+            color: TracklyColors.plumDark,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          width: 34,
+          height: barHeight,
+          decoration: BoxDecoration(
+            color: barColor,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          label,
+          style: const TextStyle(
+            color: TracklyColors.textMuted,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        Text(
+          percent,
+          style: const TextStyle(
+            color: TracklyColors.plumDark,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
 }

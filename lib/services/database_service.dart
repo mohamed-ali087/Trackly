@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/category_model.dart';
@@ -7,6 +8,9 @@ import 'supabase_service.dart';
 
 class DatabaseService {
   static SupabaseClient get _supabase => SupabaseService.client;
+
+  static const String _pendingBalanceKey = 'pending_initial_balance';
+  static const String _pendingBalanceEmailKey = 'pending_initial_balance_email';
 
   static String get _currentUserId {
     final user = SupabaseService.currentUser;
@@ -53,13 +57,91 @@ class DatabaseService {
   }
 
   // ==========================================
-  // CATEGORIES
+  // INITIAL BALANCE
+  // ==========================================
+  static Future<void> savePendingInitialBalance({
+    required double amount,
+    String? email,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_pendingBalanceKey, amount);
+    if (email != null && email.trim().isNotEmpty) {
+      await prefs.setString(
+        _pendingBalanceEmailKey,
+        email.trim().toLowerCase(),
+      );
+    }
+  }
+
+  static Future<void> applyPendingInitialBalanceIfAny({
+    required String userId,
+    String? email,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!prefs.containsKey(_pendingBalanceKey)) return;
+
+    final savedEmail = prefs.getString(_pendingBalanceEmailKey);
+    if (savedEmail != null &&
+        email != null &&
+        savedEmail.isNotEmpty &&
+        savedEmail != email.trim().toLowerCase()) {
+      return;
+    }
+
+    final amount = prefs.getDouble(_pendingBalanceKey) ?? 0.0;
+    await setInitialBalance(amount: amount);
+
+    await prefs.remove(_pendingBalanceKey);
+    await prefs.remove(_pendingBalanceEmailKey);
+  }
+
+  static Future<void> setInitialBalance({required double amount}) async {
+    if (amount <= 0) return;
+
+    final categoryId = await _getOrCreateCategory(
+      name: 'Opening Balance',
+      categoryType: 'income',
+    );
+
+    await _supabase.from('transactions').insert({
+      'user_id': _currentUserId,
+      'category_id': categoryId,
+      'tx_type': 'income',
+      'amount': amount,
+      'occurred_at': DateTime.now().toIso8601String(),
+      'note': 'Initial account balance',
+    });
+  }
+
+  /// Later top-ups made by the user (kept separate from the opening balance).
+  static Future<void> addFunds({required double amount, String? note}) async {
+    if (amount <= 0) {
+      throw const AuthException('Amount must be greater than zero.');
+    }
+    final categoryId = await _getOrCreateCategory(
+      name: 'Added Funds',
+      categoryType: 'income',
+    );
+    final cleanNote = note?.trim() ?? '';
+
+    await _supabase.from('transactions').insert({
+      'user_id': _currentUserId,
+      'category_id': categoryId,
+      'tx_type': 'income',
+      'amount': amount,
+      'occurred_at': DateTime.now().toIso8601String(),
+      'note': cleanNote.isEmpty ? 'Funds added' : cleanNote,
+    });
+  }
+
+  // ==========================================
+  // CATEGORIES (User-owned only)
   // ==========================================
   static Future<List<CategoryModel>> getCategories() async {
     final res = await _supabase
         .from('categories')
         .select()
-        .or('user_id.is.null,user_id.eq.$_currentUserId')
+        .eq('user_id', _currentUserId)
         .order('name', ascending: true);
 
     return (res as List).map((map) => CategoryModel.fromMap(map)).toList();
@@ -80,6 +162,14 @@ class DatabaseService {
         .single();
 
     return CategoryModel.fromMap(res);
+  }
+
+  static Future<void> deleteCategory(int categoryId) async {
+    await _supabase
+        .from('categories')
+        .delete()
+        .eq('category_id', categoryId)
+        .eq('user_id', _currentUserId);
   }
 
   // ==========================================
@@ -209,7 +299,6 @@ class DatabaseService {
       merchantId = (merchRes['merchant_id'] as num).toInt();
     }
 
-    // 3. Insert transaction
     final txRes = await _supabase
         .from('transactions')
         .insert({
@@ -461,7 +550,6 @@ class DatabaseService {
     return DebtModel.fromMap(res);
   }
 
-  /// Repay/Settle a debt via transaction which invokes DB trigger `trg_apply_debt_repayment`
   static Future<void> settleDebt({
     required int debtId,
     required double amount,
@@ -499,19 +587,15 @@ class DatabaseService {
   static Future<void> updateProfile({
     required String firstName,
     required String lastName,
-    required String username,
-    String? phone,
+    String? primaryPhone,
+    String? secondaryPhone,
   }) async {
     await _supabase
         .from('users')
-        .update({
-          'first_name': firstName,
-          'second_name': lastName,
-          'username': username,
-        })
+        .update({'first_name': firstName, 'second_name': lastName})
         .eq('user_id', _currentUserId);
 
-    if (phone != null && phone.trim().isNotEmpty) {
+    if (primaryPhone != null && primaryPhone.trim().isNotEmpty) {
       await _supabase
           .from('user_phones')
           .update({'is_primary': false})
@@ -520,9 +604,18 @@ class DatabaseService {
 
       await _supabase.from('user_phones').upsert({
         'user_id': _currentUserId,
-        'phone_number': phone.trim(),
+        'phone_number': primaryPhone.trim(),
         'label': 'Personal',
         'is_primary': true,
+      }, onConflict: 'user_id, phone_number');
+    }
+
+    if (secondaryPhone != null && secondaryPhone.trim().isNotEmpty) {
+      await _supabase.from('user_phones').upsert({
+        'user_id': _currentUserId,
+        'phone_number': secondaryPhone.trim(),
+        'label': 'Backup',
+        'is_primary': false,
       }, onConflict: 'user_id, phone_number');
     }
   }

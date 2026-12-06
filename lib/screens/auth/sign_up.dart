@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/auth_service.dart';
 import '../../utils/user_friendly_error.dart';
+import 'add_balance_screen.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -106,26 +107,24 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
     try {
       await AuthService.signUp(
-        email: _emailController.text,
+        email: _emailController.text.trim(),
         password: _passwordController.text,
-        username: _usernameController.text,
-        firstName: _firstNameController.text,
-        lastName: _lastNameController.text,
+        username: _usernameController.text.trim(),
+        firstName: _firstNameController.text.trim(),
+        lastName: _lastNameController.text.trim(),
         dob: _selectedDob,
-        phone: _phoneController.text,
+        phone: _phoneController.text.trim(),
       );
 
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Account created. Confirm your email if requested, then log in.',
-          ),
-          behavior: SnackBarBehavior.floating,
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AddBalanceScreen(email: _emailController.text.trim()),
         ),
       );
-      _navigateToLogin();
     } on AuthException catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);

@@ -90,6 +90,43 @@ class _DebtsScreenState extends State<DebtsScreen> {
     return isNeg ? '-$formatted' : formatted;
   }
 
+  String _two(int v) => v.toString().padLeft(2, '0');
+
+  String get _netLabel {
+    final net = _totalLent - _totalBorrowed;
+    if (net > 0) return 'Overall, people owe you more than you owe';
+    if (net < 0) return 'Overall, you owe more than you are owed';
+    return 'All even';
+  }
+
+  String get _emptyMessage {
+    switch (_selectedTab) {
+      case _DebtFilterTab.all:
+        return 'No active debts.\nTap "I Borrowed" or "I Lent" to add one.';
+      case _DebtFilterTab.borrow:
+        return "You don't owe anyone right now.";
+      case _DebtFilterTab.lend:
+        return 'Nobody owes you right now.';
+      case _DebtFilterTab.settled:
+        return 'No settled debts yet.';
+    }
+  }
+
+  (String, Color) _dueInfo(DebtModel r) {
+    if (r.status == 'settled') return ('Settled', _greenText);
+    final due = r.dueDate;
+    if (due == null) return ('No due date', _mutedText);
+    final days = DateUtils.dateOnly(due)
+        .difference(DateUtils.dateOnly(DateTime.now()))
+        .inDays;
+    final date = '${_two(due.day)}/${_two(due.month)}/${due.year}';
+    if (days < 0) return ('Overdue ${-days}d • $date', _dangerText);
+    if (days == 0) return ('Due today • $date', _dangerText);
+    if (days <= 7)
+      return ('Due in $days days • $date', const Color(0xFFC77700));
+    return ('Due $date', _mutedText);
+  }
+
   int get _totalBorrowed => _dbDebts
       .where((d) => d.status != 'settled' && d.direction == 'i_owe')
       .fold(0, (sum, item) => sum + item.remainingAmount.toInt());
@@ -127,6 +164,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
     final deadlineCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
     String? errorMessage;
+    DateTime? pickedDueDate;
 
     final created = await showModalBottomSheet<bool>(
       context: context,
@@ -170,7 +208,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'New Debt Entry',
+                          'New Debt',
                           style: TextStyle(
                             color: _plumDark,
                             fontSize: 18,
@@ -214,7 +252,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: _ChoicePill(
-                            label: 'Institute',
+                            label: 'Institution',
                             selected: partyType == _CounterpartyType.institute,
                             activeColor: _plumMid,
                             onTap: () => setSheetState(() {
@@ -244,7 +282,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                           children: [
                             Expanded(
                               child: _ChoicePill(
-                                label: 'Borrow (I Owe)',
+                                label: 'I Borrowed',
                                 selected: direction == _DebtDirection.borrow,
                                 activeColor: _plumDeep,
                                 onTap: () => setSheetState(() {
@@ -256,7 +294,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: _ChoicePill(
-                                label: 'Lend (Owed to Me)',
+                                label: 'I Lent',
                                 selected: direction == _DebtDirection.lend,
                                 activeColor: _greenText,
                                 onTap: () => setSheetState(() {
@@ -273,7 +311,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
-                            'Trackly App User?',
+                            'Is this a Trackly user?',
                             style: TextStyle(
                               color: _plumDark,
                               fontSize: 13,
@@ -282,7 +320,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                           ),
                           Switch(
                             value: isTracklyUser,
-                            activeColor: _plumMid,
+                            activeTrackColor: _plumMid,
                             onChanged: (val) => setSheetState(() {
                               isTracklyUser = val;
                             }),
@@ -295,7 +333,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                       controller: usernameCtrl,
                       decoration: _inputDecoration(
                         label: isInstitute
-                            ? 'Institute Name'
+                            ? 'Institution Name'
                             : (isTracklyUser ? 'Username' : 'Contact Name'),
                         hint: isInstitute
                             ? 'e.g. Cairo Microfinance'
@@ -326,10 +364,43 @@ class _DebtsScreenState extends State<DebtsScreen> {
                     ],
                     TextField(
                       controller: deadlineCtrl,
+                      readOnly: true,
+                      showCursor: false,
+                      onTap: () async {
+                        final now = DateTime.now();
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: pickedDueDate ?? now,
+                          firstDate: DateUtils.dateOnly(now),
+                          lastDate: DateTime(now.year + 10),
+                          helpText: 'Select due date',
+                        );
+                        if (picked == null) return;
+                        setSheetState(() {
+                          pickedDueDate = picked;
+                          deadlineCtrl.text =
+                              '${_two(picked.day)}/${_two(picked.month)}/${picked.year}';
+                          errorMessage = null;
+                        });
+                      },
                       decoration: _inputDecoration(
-                        label: 'Target Due Date (Optional)',
-                        hint: 'e.g. 2026-12-10',
+                        label: 'Due Date (Optional)',
+                        hint: 'Tap to choose a date',
                         icon: Icons.calendar_today_outlined,
+                        suffixIcon: pickedDueDate == null
+                            ? const Icon(
+                                Icons.expand_more_rounded,
+                                color: _mutedText,
+                              )
+                            : IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                color: _mutedText,
+                                tooltip: 'Clear date',
+                                onPressed: () => setSheetState(() {
+                                  pickedDueDate = null;
+                                  deadlineCtrl.clear();
+                                }),
+                              ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -361,21 +432,11 @@ class _DebtsScreenState extends State<DebtsScreen> {
                           final username = usernameCtrl.text.trim();
                           final amount =
                               int.tryParse(amountCtrl.text.trim()) ?? 0;
-                          final dueDateText = deadlineCtrl.text.trim();
-                          final dueDate = dueDateText.isEmpty
-                              ? null
-                              : DateTime.tryParse(dueDateText);
+                          final dueDate = pickedDueDate;
                           if (username.isEmpty || amount <= 0) {
                             setSheetState(
                               () => errorMessage =
                                   'Please enter name and a valid amount.',
-                            );
-                            return;
-                          }
-                          if (dueDateText.isNotEmpty && dueDate == null) {
-                            setSheetState(
-                              () => errorMessage =
-                                  'Enter the due date as YYYY-MM-DD.',
                             );
                             return;
                           }
@@ -414,7 +475,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                                   ? null
                                   : phoneCtrl.text.trim(),
                               dueDate: dueDate,
-                              note: isInstitute ? 'Institute Loan' : null,
+                              note: isInstitute ? 'Institution Loan' : null,
                             );
                             navigator.pop(true);
                           } catch (error) {
@@ -442,8 +503,8 @@ class _DebtsScreenState extends State<DebtsScreen> {
                         ),
                         child: Text(
                           effectiveDirection == _DebtDirection.borrow
-                              ? 'Confirm Borrow (+ Balance)'
-                              : 'Confirm Lend (- Balance)',
+                              ? 'Save Borrowed Debt'
+                              : 'Save Lent Debt',
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
@@ -469,11 +530,13 @@ class _DebtsScreenState extends State<DebtsScreen> {
     required String label,
     required String hint,
     required IconData icon,
+    Widget? suffixIcon,
   }) {
     return InputDecoration(
       labelText: label,
       hintText: hint,
       prefixIcon: Icon(icon, size: 20, color: _plumMid),
+      suffixIcon: suffixIcon,
       filled: true,
       fillColor: _bgColor,
       labelStyle: const TextStyle(color: _mutedText, fontSize: 12.5),
@@ -549,8 +612,6 @@ class _DebtsScreenState extends State<DebtsScreen> {
                           children: [
                             _buildHeroHeaderCard(),
                             const SizedBox(height: 14),
-                            _buildQuickActionButtons(),
-                            const SizedBox(height: 14),
                             _buildFilterTabs(),
                             const SizedBox(height: 14),
                             _buildDebtsList(visibleList),
@@ -584,7 +645,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
           ),
           const SizedBox(width: 12),
           const Text(
-            'Debts & IOUs',
+            'Debts',
             style: TextStyle(
               color: _plumDark,
               fontSize: 20,
@@ -594,11 +655,16 @@ class _DebtsScreenState extends State<DebtsScreen> {
           const Spacer(),
           IconButton(
             onPressed: () => _openAddDebtSheet(),
-            icon: const Icon(
-              Icons.add_circle_outline_rounded,
-              color: _plumMid,
-              size: 24,
+            tooltip: 'New debt',
+            style: IconButton.styleFrom(
+              backgroundColor: _plumDeep,
+              foregroundColor: Colors.white,
+              fixedSize: const Size(48, 48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
+            icon: const Icon(Icons.add_rounded, size: 30),
           ),
         ],
       ),
@@ -631,7 +697,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Debt Net Position',
+                'Net Position',
                 style: TextStyle(
                   color: Color(0xFFE8D4E3),
                   fontSize: 12.5,
@@ -660,12 +726,21 @@ class _DebtsScreenState extends State<DebtsScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            '${_formatWhole(_totalLent - _totalBorrowed)} EGP',
+            '${_totalLent - _totalBorrowed > 0 ? '+' : ''}${_formatWhole(_totalLent - _totalBorrowed)} EGP',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 30,
               fontWeight: FontWeight.w900,
               letterSpacing: -0.6,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _netLabel,
+            style: const TextStyle(
+              color: Color(0xFFE8D4E3),
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 12),
@@ -682,7 +757,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Total Borrowed (I Owe)',
+                        'Total I Owe',
                         style: TextStyle(
                           color: Color(0xFFE8D4E3),
                           fontSize: 10.5,
@@ -713,7 +788,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Total Lent (Owed to Me)',
+                        'Total Owed to Me',
                         style: TextStyle(
                           color: Color(0xFFE8D4E3),
                           fontSize: 10.5,
@@ -736,48 +811,6 @@ class _DebtsScreenState extends State<DebtsScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildQuickActionButtons() {
-    return Row(
-      children: [
-        Expanded(
-          child: ElevatedButton.icon(
-            onPressed: () =>
-                _openAddDebtSheet(initialDirection: _DebtDirection.borrow),
-            icon: const Icon(Icons.south_west_rounded, size: 18),
-            label: const Text('Add Borrow'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _plumDeep,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              elevation: 0,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () =>
-                _openAddDebtSheet(initialDirection: _DebtDirection.lend),
-            icon: const Icon(Icons.north_east_rounded, size: 18),
-            label: const Text('Add Lend'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _plumDark,
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: _borderSoft, width: 1.2),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -835,17 +868,18 @@ class _DebtsScreenState extends State<DebtsScreen> {
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: _borderSoft),
         ),
-        child: const Column(
+        child: Column(
           children: [
-            Icon(
+            const Icon(
               Icons.check_circle_outline_rounded,
               size: 36,
               color: _mutedText,
             ),
-            SizedBox(height: 8),
+            const SizedBox(height: 8),
             Text(
-              'No debt records in this tab',
-              style: TextStyle(
+              _emptyMessage,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
                 color: _mutedText,
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
@@ -865,6 +899,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
     final isBorrow = record.direction == 'i_owe';
     final isSettled = record.status == 'settled';
     final title = record.counterpartyName ?? record.note ?? 'Debt Entry';
+    final due = _dueInfo(record);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -939,12 +974,34 @@ class _DebtsScreenState extends State<DebtsScreen> {
                   ],
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  record.dueDate != null
-                      ? 'Target: ${record.dueDate!.day}/${record.dueDate!.month}/${record.dueDate!.year}'
-                      : (record.note ?? 'No target date'),
-                  style: const TextStyle(color: _mutedText, fontSize: 11.5),
+                Row(
+                  children: [
+                    Icon(Icons.event_rounded, size: 12, color: due.$2),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        due.$1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: due.$2,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+                if ((record.note ?? '').trim().isNotEmpty &&
+                    record.note != title) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    record.note!.trim(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _mutedText, fontSize: 11),
+                  ),
+                ],
               ],
             ),
           ),
@@ -952,14 +1009,21 @@ class _DebtsScreenState extends State<DebtsScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                '${_formatWhole(record.remainingAmount.toInt())} EGP',
-                style: TextStyle(
-                  color: isSettled
-                      ? _mutedText
-                      : (isBorrow ? _dangerText : _greenText),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 110),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '${_formatWhole(record.remainingAmount.toInt())} EGP',
+                    style: TextStyle(
+                      color: isSettled
+                          ? _mutedText
+                          : (isBorrow ? _dangerText : _greenText),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
