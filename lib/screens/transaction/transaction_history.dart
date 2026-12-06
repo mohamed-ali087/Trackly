@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/transaction_model.dart';
 import '../../services/database_service.dart';
+import '../../utils/category_style.dart';
 import '../../utils/user_friendly_error.dart';
 
 class TransactionHistoryScreen extends StatefulWidget {
@@ -22,6 +23,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   static const Color _borderSoft = Color(0xFFF3E6EF);
 
   static const Color _roseTint = Color(0xFFF6E8F1);
+  static const Color _openingTint = Color(0xFFEDE4F2);
+  static const Color _greenTint = Color(0xFFE7F6EE);
   static const Color _greenText = Color(0xFF1F8A4C);
 
   String _selectedFilter = 'All'; // All | Expense | Income
@@ -37,7 +40,9 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   Future<void> _loadHistory() async {
     setState(() => _isLoading = true);
     try {
-      final list = await DatabaseService.getTransactions(limit: 50);
+      final list = await DatabaseService.getTransactions(limit: 100);
+      // Descending sort: newest to oldest
+      list.sort((a, b) => _displayTime(b).compareTo(_displayTime(a)));
       if (mounted) {
         setState(() {
           _transactions = list;
@@ -61,17 +66,147 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   }
 
   List<TransactionModel> get _filteredTransactions {
-    if (_selectedFilter == 'Expense') {
-      return _transactions.where((t) => t.flowDirection == 'outcome').toList();
-    } else if (_selectedFilter == 'Income') {
-      return _transactions.where((t) => t.flowDirection == 'income').toList();
+    final base = _selectedFilter == 'Expense'
+        ? _transactions.where((t) => t.flowDirection == 'outcome').toList()
+        : (_selectedFilter == 'Income'
+              ? _transactions.where((t) => t.flowDirection == 'income').toList()
+              : List<TransactionModel>.from(_transactions));
+
+    base.sort((a, b) => _displayTime(b).compareTo(_displayTime(a)));
+    return base;
+  }
+
+  static const String _openingCategory = 'opening balance';
+  static const String _addedFundsCategory = 'added funds';
+
+  String _norm(String? v) => (v ?? '').trim().toLowerCase();
+
+  /// Money entered once when the account was created.
+  bool _isOpeningFunds(TransactionModel tx) {
+    if (tx.txType != 'income') return false;
+    return _norm(tx.categoryName) == _openingCategory ||
+        _norm(tx.note) == 'initial account balance';
+  }
+
+  /// Money the user topped-up later through the "+ Funds" button.
+  bool _isAddedFunds(TransactionModel tx) {
+    if (tx.txType != 'income' || _isOpeningFunds(tx)) return false;
+    return _norm(tx.categoryName) == _addedFundsCategory;
+  }
+
+  CategoryStyle _styleFor(TransactionModel tx) {
+    if (_isOpeningFunds(tx)) {
+      return const CategoryStyle(
+        Icons.account_balance_wallet_outlined,
+        _openingTint,
+        _plumDeep,
+      );
     }
-    return _transactions;
+    if (_isAddedFunds(tx)) {
+      return const CategoryStyle(
+        Icons.add_card_rounded,
+        _greenTint,
+        _greenText,
+      );
+    }
+    return categoryStyleFor(
+      tx.categoryName,
+      merchant: tx.merchantName,
+      isIncome: tx.flowDirection == 'income',
+    );
+  }
+
+  String _resolveTitle(TransactionModel tx) {
+    if (_isOpeningFunds(tx)) return 'Opening Balance';
+    if (_isAddedFunds(tx)) return 'Funds Added';
+    return tx.merchantName ??
+        tx.counterpartyName ??
+        tx.note ??
+        tx.categoryName ??
+        'Transaction';
+  }
+
+  String _resolveCategory(TransactionModel tx) {
+    if (_isOpeningFunds(tx)) return 'Account setup';
+    if (_isAddedFunds(tx)) {
+      final note = (tx.note ?? '').trim();
+      if (note.isEmpty || note.toLowerCase() == 'funds added') return 'Top-Up';
+      return note;
+    }
+    return prettyCategory(tx.categoryName ?? 'General');
+  }
+
+  /// Opening / added-funds rows are shown 2 hours earlier than stored.
+  DateTime _displayTime(TransactionModel tx) {
+    final t = tx.occurredAt.toLocal();
+    return (_isOpeningFunds(tx) || _isAddedFunds(tx))
+        ? t.subtract(const Duration(hours: 2))
+        : t;
+  }
+
+  String _groupLabelFor(DateTime value) {
+    final dt = value.toLocal();
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final txDayStart = DateTime(dt.year, dt.month, dt.day);
+    final diffDays = todayStart.difference(txDayStart).inDays;
+
+    if (diffDays == 0) return 'Today';
+    if (diffDays == 1) return 'Yesterday';
+    if (diffDays > 1 && diffDays < 7) return 'This Week';
+    if (dt.year == now.year && dt.month == now.month) return 'This Month';
+
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${months[dt.month - 1]} ${dt.year}';
+  }
+
+  String _formatDateTime(DateTime value) {
+    final dt = value.toLocal();
+    final day = dt.day.toString().padLeft(2, '0');
+    final month = dt.month.toString().padLeft(2, '0');
+    final hour = dt.hour.toString().padLeft(2, '0');
+    final minute = dt.minute.toString().padLeft(2, '0');
+    return '$day/$month/${dt.year} • $hour:$minute';
+  }
+
+  String _formatNumber(double amount) {
+    final isWhole = amount == amount.roundToDouble();
+    final raw = isWhole ? amount.toStringAsFixed(0) : amount.toStringAsFixed(2);
+    return raw.replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
+    );
+  }
+
+  Map<String, List<TransactionModel>> _groupTransactions(
+    List<TransactionModel> items,
+  ) {
+    final Map<String, List<TransactionModel>> grouped = {};
+    for (final tx in items) {
+      final label = _groupLabelFor(_displayTime(tx));
+      grouped.putIfAbsent(label, () => []).add(tx);
+    }
+    return grouped;
   }
 
   @override
   Widget build(BuildContext context) {
     final list = _filteredTransactions;
+    final grouped = _groupTransactions(list);
+    final groupKeys = grouped.keys.toList();
 
     return Scaffold(
       backgroundColor: _bgColor,
@@ -80,19 +215,54 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 20, 6),
-              child: IconButton(
-                onPressed: () {
-                  if (Navigator.canPop(context)) {
-                    Navigator.pop(context);
-                  }
-                },
-                icon: const Icon(
-                  Icons.chevron_left_rounded,
-                  size: 30,
-                  color: _plumDark,
-                ),
-                tooltip: 'Back',
+              padding: const EdgeInsets.fromLTRB(12, 10, 20, 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    onPressed: () {
+                      if (Navigator.canPop(context)) {
+                        Navigator.pop(context);
+                      }
+                    },
+                    icon: const Icon(
+                      Icons.chevron_left_rounded,
+                      size: 30,
+                      color: _plumDark,
+                    ),
+                    tooltip: 'Back',
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _borderSoft),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        Icon(
+                          Icons.arrow_downward_rounded,
+                          size: 14,
+                          color: _plumDeep,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Newest first',
+                          style: TextStyle(
+                            color: _plumDeep,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
             const Padding(
@@ -110,7 +280,9 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
             const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
+              child: Wrap(
+                spacing: 0,
+                runSpacing: 4,
                 children: ['All', 'Expense', 'Income'].map((type) {
                   final isSelected = _selectedFilter == type;
                   return Padding(
@@ -140,7 +312,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 }).toList(),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
@@ -154,80 +326,244 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   : RefreshIndicator(
                       onRefresh: _loadHistory,
                       color: _plumDeep,
-                      child: ListView.separated(
+                      child: ListView.builder(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                        itemCount: list.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final tx = list[index];
-                          final isIncome = tx.flowDirection == 'income';
-                          final title =
-                              tx.merchantName ??
-                              tx.counterpartyName ??
-                              tx.categoryName ??
-                              'Transaction';
-                          final timeStr =
-                              '${tx.occurredAt.hour.toString().padLeft(2, '0')}:${tx.occurredAt.minute.toString().padLeft(2, '0')}';
+                        itemCount: groupKeys.length,
+                        itemBuilder: (context, groupIndex) {
+                          final sectionTitle = groupKeys[groupIndex];
+                          final sectionItems = grouped[sectionTitle]!;
 
-                          return Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: _borderSoft),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: _roseTint,
-                                    borderRadius: BorderRadius.circular(12),
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (groupIndex > 0) const SizedBox(height: 18),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    sectionTitle,
+                                    style: const TextStyle(
+                                      color: _plumDark,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
-                                  child: Icon(
-                                    isIncome
-                                        ? Icons.south_rounded
-                                        : Icons.shopping_bag_outlined,
-                                    color: _plumDeep,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        title,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: _plumDark,
-                                          fontSize: 14.5,
-                                        ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _roseTint,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      '${sectionItems.length} tx',
+                                      style: const TextStyle(
+                                        color: _plumDeep,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${tx.occurredAt.day}/${tx.occurredAt.month}/${tx.occurredAt.year} $timeStr • ${tx.txType}',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: _mutedText,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              ...sectionItems.map((tx) {
+                                final isIncome = tx.flowDirection == 'income';
+                                final isOpening = _isOpeningFunds(tx);
+                                final isAdded = _isAddedFunds(tx);
+                                final style = _styleFor(tx);
+                                final name = _resolveTitle(tx);
+                                final category = _resolveCategory(tx);
+                                final dateTimeStr = _formatDateTime(
+                                  _displayTime(tx),
+                                );
+                                final badge = isOpening
+                                    ? 'OPENING'
+                                    : (isAdded ? 'ADDED' : null);
+                                final badgeColor = isOpening
+                                    ? _plumDeep
+                                    : _greenText;
+
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(color: _borderSoft),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: _plumDeep.withValues(
+                                            alpha: 0.03,
+                                          ),
+                                          blurRadius: 12,
+                                          offset: const Offset(0, 4),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        Container(
+                                          width: 44,
+                                          height: 44,
+                                          decoration: BoxDecoration(
+                                            color: style.bg,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            style.icon,
+                                            color: style.fg,
+                                            size: 20,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      name,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: _plumDark,
+                                                        fontSize: 14.5,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (badge != null) ...[
+                                                    const SizedBox(width: 6),
+                                                    Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 6,
+                                                            vertical: 2,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: badgeColor
+                                                            .withValues(
+                                                              alpha: 0.10,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              6,
+                                                            ),
+                                                      ),
+                                                      child: Text(
+                                                        badge,
+                                                        style: TextStyle(
+                                                          fontSize: 9,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          letterSpacing: 0.4,
+                                                          color: badgeColor,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Align(
+                                                alignment: Alignment.centerLeft,
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 2,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: style.bg,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    category,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: style.fg,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Row(
+                                                children: [
+                                                  const Icon(
+                                                    Icons.schedule_rounded,
+                                                    size: 11,
+                                                    color: Color(0xFFA894A0),
+                                                  ),
+                                                  const SizedBox(width: 3),
+                                                  Flexible(
+                                                    child: Text(
+                                                      dateTimeStr,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontSize: 11,
+                                                        color: Color(
+                                                          0xFFA894A0,
+                                                        ),
+                                                        fontWeight:
+                                                            FontWeight.w500,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 112,
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerRight,
+                                            child: Text(
+                                              '${isIncome ? '+' : '-'}${_formatNumber(tx.amount)} EGP',
+                                              maxLines: 1,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 14,
+                                                color: isIncome
+                                                    ? _greenText
+                                                    : _plumDark,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  '${isIncome ? '+' : '-'}${tx.amount.toStringAsFixed(2)} EGP',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14.5,
-                                    color: isIncome ? _greenText : _plumDark,
-                                  ),
-                                ),
-                              ],
-                            ),
+                                );
+                              }),
+                            ],
                           );
                         },
                       ),
