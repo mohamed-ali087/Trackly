@@ -140,14 +140,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : t;
   }
 
+  String? _clean(String? v) {
+    final t = (v ?? '').trim();
+    return t.isEmpty ? null : t;
+  }
+
+  /// OPENING / ADDED for fund rows, otherwise MERCHANT or PERSON.
+  String? _badgeFor(TransactionModel tx) {
+    if (_isOpeningFunds(tx)) return 'OPENING';
+    if (_isAddedFunds(tx)) return 'ADDED';
+    if (_clean(tx.merchantName) != null) return 'MERCHANT';
+    if (_clean(tx.counterpartyName) != null) return 'PERSON';
+    return null;
+  }
+
+  Color _badgeColorFor(TransactionModel tx) {
+    if (_isOpeningFunds(tx)) return _accentPlum;
+    if (_isAddedFunds(tx)) return const Color(0xFF1E8E54);
+    return _accentPlum;
+  }
+
   String _resolveActivityTitle(TransactionModel tx) {
     if (_isOpeningFunds(tx)) return 'Opening Balance';
     if (_isAddedFunds(tx)) return 'Funds Added';
 
-    return tx.merchantName ??
-        tx.counterpartyName ??
-        tx.note ??
-        tx.categoryName ??
+    return _clean(tx.merchantName) ??
+        _clean(tx.counterpartyName) ??
+        _clean(tx.note) ??
+        _clean(tx.categoryName) ??
         'Transaction';
   }
 
@@ -808,8 +828,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     (index) {
                                       final tx = _recentTransactions[index];
                                       final isIncome = tx.txType == 'income';
-                                      final isOpening = _isOpeningFunds(tx);
-                                      final isAdded = _isAddedFunds(tx);
                                       final style = _styleFor(tx);
                                       final name = _resolveActivityTitle(tx);
                                       final category = _resolveActivityCategory(
@@ -833,12 +851,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             categoryBg: style.bg,
                                             categoryFg: style.fg,
                                             date: dateStr,
-                                            badge: isOpening
-                                                ? 'OPENING'
-                                                : (isAdded ? 'ADDED' : null),
-                                            badgeColor: isOpening
-                                                ? _accentPlum
-                                                : const Color(0xFF1E8E54),
+                                            badge: _badgeFor(tx),
+                                            badgeColor: _badgeColorFor(tx),
                                             amount:
                                                 '${isIncome ? '+' : '-'}${_formatNumber(tx.amount)} EGP',
                                             isIncome: isIncome,

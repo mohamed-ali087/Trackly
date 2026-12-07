@@ -15,10 +15,10 @@ void main() {
     // Verify Trackly login screen elements appear
     expect(find.text('Trackly'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
 
-    // Tap Log in with empty fields to trigger validation
-    await tester.tap(find.text('Log in'));
+    // Tap Sign in with empty fields to trigger validation
+    await tester.tap(find.text('Sign in'));
     await tester.pump();
 
     expect(find.text('Please enter your email'), findsOneWidget);

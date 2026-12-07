@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/database_service.dart';
+import '../../utils/category_origin.dart';
 import '../../utils/user_friendly_error.dart';
 import 'transaction_merchant.dart';
 
@@ -26,6 +27,7 @@ class _AddTransactionPersonScreenState
 
   bool _isTracklyUser = true;
   String? _selectedCategory;
+  List<String> _customCategories = [];
   int _itemsCount = 1;
   bool _isSubmitting = false;
 
@@ -50,6 +52,7 @@ class _AddTransactionPersonScreenState
   void initState() {
     super.initState();
     _amountController = TextEditingController(text: widget.initialAmount ?? '');
+    _loadCustomCategories();
   }
 
   @override
@@ -141,6 +144,37 @@ class _AddTransactionPersonScreenState
       );
     }
   }
+
+  Future<void> _loadCustomCategories() async {
+    try {
+      final cats = await DatabaseService.getCategories();
+      if (!mounted) return;
+      setState(() {
+        _customCategories = cats
+            .where(isUserCategory)
+            .map((c) => c.name.trim())
+            .where((n) => n.isNotEmpty)
+            .toList();
+      });
+    } catch (_) {
+      // Built-in categories still work if custom ones fail to load.
+    }
+  }
+
+  List<DropdownMenuItem<String>> _categoryItems() => [
+    for (final c in _categories)
+      DropdownMenuItem<String>(value: c, child: Text(c)),
+    for (final c in _customCategories)
+      DropdownMenuItem<String>(value: c, child: Text(c)),
+  ];
+
+  List<Widget> _selectedCategoryItems(BuildContext context) => [
+    for (final c in [..._categories, ..._customCategories])
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Text(c, overflow: TextOverflow.ellipsis),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -290,14 +324,8 @@ class _AddTransactionPersonScreenState
                             color: _mutedText,
                           ),
                         ),
-                        items: _categories
-                            .map(
-                              (cat) => DropdownMenuItem<String>(
-                                value: cat,
-                                child: Text(cat),
-                              ),
-                            )
-                            .toList(),
+                        items: _categoryItems(),
+                        selectedItemBuilder: _selectedCategoryItems,
                         onChanged: (val) =>
                             setState(() => _selectedCategory = val),
                         validator: (val) {

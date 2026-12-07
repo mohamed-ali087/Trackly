@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/category_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
+import '../../utils/category_origin.dart';
 import '../../utils/user_friendly_error.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -105,7 +106,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final cats = await DatabaseService.getCategories();
       if (mounted) {
         setState(() {
-          _categories = cats;
+          _categories = cats.where(isUserCategory).toList();
           _isLoadingCategories = false;
           _categoryPage = 0;
         });
@@ -813,7 +814,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 20),
                             child: Text(
-                              'No categories yet. Tap "New" to add one.',
+                              'No custom categories yet. Tap "New" to add one.',
                               style: TextStyle(color: _mutedText),
                             ),
                           )

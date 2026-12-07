@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/database_service.dart';
+import '../../utils/category_origin.dart';
 import '../../utils/user_friendly_error.dart';
 import 'transaction_person.dart';
 
@@ -24,6 +25,7 @@ class _AddTransactionMerchantScreenState
 
   String? _selectedMerchantType;
   String? _selectedCategory;
+  List<String> _customCategories = [];
   int _itemsCount = 1;
   bool _isSubmitting = false;
 
@@ -58,6 +60,7 @@ class _AddTransactionMerchantScreenState
   void initState() {
     super.initState();
     _amountController = TextEditingController(text: widget.initialAmount ?? '');
+    _loadCustomCategories();
   }
 
   @override
@@ -109,9 +112,13 @@ class _AddTransactionMerchantScreenState
       await DatabaseService.addMerchantTransaction(
         amount: amount,
         categoryName: _selectedCategory ?? 'Shopping',
-        merchantName: _brandController.text.trim().isNotEmpty ? _brandController.text.trim() : 'Store Merchant',
+        merchantName: _brandController.text.trim().isNotEmpty
+            ? _brandController.text.trim()
+            : (_selectedMerchantType ?? 'Store Merchant'),
         merchantType: _selectedMerchantType ?? 'Supermarket / Grocery',
-        note: _productController.text.trim().isNotEmpty ? _productController.text.trim() : null,
+        note: _productController.text.trim().isNotEmpty
+            ? _productController.text.trim()
+            : null,
       );
 
       if (!mounted) return;
@@ -139,6 +146,37 @@ class _AddTransactionMerchantScreenState
       );
     }
   }
+
+  Future<void> _loadCustomCategories() async {
+    try {
+      final cats = await DatabaseService.getCategories();
+      if (!mounted) return;
+      setState(() {
+        _customCategories = cats
+            .where(isUserCategory)
+            .map((c) => c.name.trim())
+            .where((n) => n.isNotEmpty)
+            .toList();
+      });
+    } catch (_) {
+      // Built-in categories still work if custom ones fail to load.
+    }
+  }
+
+  List<DropdownMenuItem<String>> _categoryItems() => [
+    for (final c in _categories)
+      DropdownMenuItem<String>(value: c, child: Text(c)),
+    for (final c in _customCategories)
+      DropdownMenuItem<String>(value: c, child: Text(c)),
+  ];
+
+  List<Widget> _selectedCategoryItems(BuildContext context) => [
+    for (final c in [..._categories, ..._customCategories])
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Text(c, overflow: TextOverflow.ellipsis),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -210,10 +248,10 @@ class _AddTransactionMerchantScreenState
                         items: _merchantTypes
                             .map(
                               (type) => DropdownMenuItem<String>(
-                            value: type,
-                            child: Text(type),
-                          ),
-                        )
+                                value: type,
+                                child: Text(type),
+                              ),
+                            )
                             .toList(),
                         onChanged: (val) =>
                             setState(() => _selectedMerchantType = val),
@@ -288,14 +326,8 @@ class _AddTransactionMerchantScreenState
                             color: _mutedText,
                           ),
                         ),
-                        items: _categories
-                            .map(
-                              (cat) => DropdownMenuItem<String>(
-                            value: cat,
-                            child: Text(cat),
-                          ),
-                        )
-                            .toList(),
+                        items: _categoryItems(),
+                        selectedItemBuilder: _selectedCategoryItems,
                         onChanged: (val) =>
                             setState(() => _selectedCategory = val),
                         validator: (val) {
@@ -384,7 +416,7 @@ class _AddTransactionMerchantScreenState
                                       ),
                                       Column(
                                         mainAxisAlignment:
-                                        MainAxisAlignment.center,
+                                            MainAxisAlignment.center,
                                         children: [
                                           GestureDetector(
                                             onTap: _incrementItems,
@@ -402,8 +434,8 @@ class _AddTransactionMerchantScreenState
                                               color: _itemsCount > 1
                                                   ? _darkText
                                                   : _mutedText.withValues(
-                                                alpha: 0.4,
-                                              ),
+                                                      alpha: 0.4,
+                                                    ),
                                             ),
                                           ),
                                         ],
@@ -649,10 +681,7 @@ class _AddTransactionMerchantScreenState
     );
   }
 
-  InputDecoration _inputDecoration({
-    required String hint,
-    Widget? prefixIcon,
-  }) {
+  InputDecoration _inputDecoration({required String hint, Widget? prefixIcon}) {
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(

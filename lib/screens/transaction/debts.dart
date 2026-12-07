@@ -122,8 +122,9 @@ class _DebtsScreenState extends State<DebtsScreen> {
     final date = '${_two(due.day)}/${_two(due.month)}/${due.year}';
     if (days < 0) return ('Overdue ${-days}d • $date', _dangerText);
     if (days == 0) return ('Due today • $date', _dangerText);
-    if (days <= 7)
+    if (days <= 7) {
       return ('Due in $days days • $date', const Color(0xFFC77700));
+    }
     return ('Due $date', _mutedText);
   }
 

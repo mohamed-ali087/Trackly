@@ -119,10 +119,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   String _resolveTitle(TransactionModel tx) {
     if (_isOpeningFunds(tx)) return 'Opening Balance';
     if (_isAddedFunds(tx)) return 'Funds Added';
-    return tx.merchantName ??
-        tx.counterpartyName ??
-        tx.note ??
-        tx.categoryName ??
+    return _clean(tx.merchantName) ??
+        _clean(tx.counterpartyName) ??
+        _clean(tx.note) ??
+        _clean(tx.categoryName) ??
         'Transaction';
   }
 
@@ -142,6 +142,26 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     return (_isOpeningFunds(tx) || _isAddedFunds(tx))
         ? t.subtract(const Duration(hours: 2))
         : t;
+  }
+
+  String? _clean(String? v) {
+    final t = (v ?? '').trim();
+    return t.isEmpty ? null : t;
+  }
+
+  /// OPENING / ADDED for fund rows, otherwise MERCHANT or PERSON.
+  String? _badgeFor(TransactionModel tx) {
+    if (_isOpeningFunds(tx)) return 'OPENING';
+    if (_isAddedFunds(tx)) return 'ADDED';
+    if (_clean(tx.merchantName) != null) return 'MERCHANT';
+    if (_clean(tx.counterpartyName) != null) return 'PERSON';
+    return null;
+  }
+
+  Color _badgeColorFor(TransactionModel tx) {
+    if (_isOpeningFunds(tx)) return _plumDeep;
+    if (_isAddedFunds(tx)) return _greenText;
+    return _plumDeep;
   }
 
   String _groupLabelFor(DateTime value) {
@@ -373,20 +393,14 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                               const SizedBox(height: 10),
                               ...sectionItems.map((tx) {
                                 final isIncome = tx.flowDirection == 'income';
-                                final isOpening = _isOpeningFunds(tx);
-                                final isAdded = _isAddedFunds(tx);
                                 final style = _styleFor(tx);
                                 final name = _resolveTitle(tx);
                                 final category = _resolveCategory(tx);
                                 final dateTimeStr = _formatDateTime(
                                   _displayTime(tx),
                                 );
-                                final badge = isOpening
-                                    ? 'OPENING'
-                                    : (isAdded ? 'ADDED' : null);
-                                final badgeColor = isOpening
-                                    ? _plumDeep
-                                    : _greenText;
+                                final badge = _badgeFor(tx);
+                                final badgeColor = _badgeColorFor(tx);
 
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 10),
