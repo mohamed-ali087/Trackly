@@ -137,7 +137,6 @@ trackly/
 │   ├── 03_views_and_analytics.sql     # Home, History, Debts, Savings, Analytics & B2B views
 │   ├── 04_supabase_rls.sql            # Least-privilege grants, RLS policies & security_invoker views
 │   ├── 05_seed_data.sql               # Default global categories & 2026–2027 holiday calendar
-│   └── 06_decoy_demo_data.sql         # Idempotent presentation dataset & demo accounts
 ├── docs/
 │   └── images/                   # Presentation & documentation visuals
 ├── pubspec.yaml
@@ -158,7 +157,6 @@ Create a new project in [Supabase](https://supabase.com) and run the SQL scripts
 3. database/03_views_and_analytics.sql
 4. database/04_supabase_rls.sql
 5. database/05_seed_data.sql
-6. database/06_decoy_demo_data.sql   -- Optional: loads demo accounts & sample KPIs
 ```
 
 ### 2. Run the Flutter App
@@ -177,7 +175,7 @@ flutter run \
   --dart-define=SUPABASE_ANON_KEY=your-anon-key
 ```
 
-> **Demo Presenter Account (if `06_decoy_demo_data.sql` is loaded):**  
+> **Demo Presenter Account:**  
 > Email: `omar@trackly.app` · Password: `Trackly@1234`
 
 ---
