@@ -194,6 +194,31 @@ class DatabaseService {
     return (res as List).map((map) => TransactionModel.fromMap(map)).toList();
   }
 
+  static Future<Map<String, dynamic>> getTransactionById(
+    int transactionId,
+  ) async {
+    final res = await _supabase
+        .from('transactions')
+        .select('''
+          *,
+          merchants(name, merchant_type),
+          categories(name),
+          external_contacts(full_name),
+          counterparty_user:users!transactions_counterparty_user_id_fkey(first_name, second_name),
+          debts(direction),
+          transaction_items(
+            quantity,
+            unit_price,
+            products(name)
+          )
+        ''')
+        .eq('transaction_id', transactionId)
+        .eq('user_id', _currentUserId)
+        .single();
+
+    return Map<String, dynamic>.from(res);
+  }
+
   static Future<Map<String, dynamic>> getSummary() async {
     final userId = _currentUserId;
     final homeSummary = await _supabase

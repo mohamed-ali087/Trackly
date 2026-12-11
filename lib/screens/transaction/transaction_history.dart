@@ -4,6 +4,7 @@ import '../../models/transaction_model.dart';
 import '../../services/database_service.dart';
 import '../../utils/category_style.dart';
 import '../../utils/user_friendly_error.dart';
+import 'transaction_detail_screen.dart';
 
 class TransactionHistoryScreen extends StatefulWidget {
   final bool embedInShell;
@@ -404,8 +405,20 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 10),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(14),
+                                  child: InkWell(
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => TransactionDetailScreen(
+                                            transactionId: tx.transactionId,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    borderRadius: BorderRadius.circular(18),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(14),
                                     decoration: BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(18),
@@ -575,7 +588,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                       ],
                                     ),
                                   ),
-                                );
+                                ),
+                              );
                               }),
                             ],
                           );
