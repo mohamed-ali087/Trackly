@@ -184,7 +184,7 @@ flutter run \
 
 ## Team Members
 
-* **Mohannad El-Shahiedy**
+* **Mohannad El-Shahiedy **
 * **Mohammad Ali**
 * **Amr Khaled**
 * **Moaz El-Zaidy**
