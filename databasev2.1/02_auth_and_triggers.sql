@@ -292,6 +292,8 @@ CREATE OR REPLACE FUNCTION public.fn_create_debt(
 )
 RETURNS BIGINT
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
 AS $$
 DECLARE
     v_cp_user_id    UUID;
@@ -384,6 +386,8 @@ CREATE OR REPLACE FUNCTION public.fn_add_transaction(
 )
 RETURNS BIGINT
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
 AS $$
 DECLARE
     v_brand_id      BIGINT;

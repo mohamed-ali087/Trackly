@@ -14,6 +14,8 @@ class TransactionModel {
   final String? merchantName;
   final String? counterpartyName;
   final String? categoryName;
+  final String? productName;
+  final int? itemQty;
 
   TransactionModel({
     required this.transactionId,
@@ -31,6 +33,8 @@ class TransactionModel {
     this.merchantName,
     this.counterpartyName,
     this.categoryName,
+    this.productName,
+    this.itemQty,
   });
 
   factory TransactionModel.fromMap(Map<String, dynamic> map) {
@@ -44,11 +48,23 @@ class TransactionModel {
           _ => 'outcome',
         };
     final counterpartyUser = map['counterparty_user'] as Map<String, dynamic>?;
-    final counterpartyName =
-        map['external_contacts']?['full_name'] as String? ??
-        (counterpartyUser == null
-            ? null
-            : '${counterpartyUser['first_name']} ${counterpartyUser['second_name']}');
+    final cpUserFullName = counterpartyUser == null
+        ? null
+        : '${counterpartyUser['first_name'] ?? ''} ${counterpartyUser['second_name'] ?? ''}'
+              .trim();
+    final directName = (map['counterparty_name'] as String?)?.trim();
+    final externalName = (map['external_contacts']?['full_name'] as String?)
+        ?.trim();
+
+    final counterpartyName = (directName != null && directName.isNotEmpty)
+        ? directName
+        : (externalName != null && externalName.isNotEmpty)
+        ? externalName
+        : (cpUserFullName != null && cpUserFullName.isNotEmpty)
+        ? cpUserFullName
+        : null;
+
+    final rawProduct = (map['product_name'] as String?)?.trim();
 
     return TransactionModel(
       transactionId: (map['transaction_id'] as num).toInt(),
@@ -70,6 +86,10 @@ class TransactionModel {
       categoryName: map['categories'] != null
           ? map['categories']['name'] as String?
           : null,
+      productName: (rawProduct == null || rawProduct.isEmpty)
+          ? null
+          : rawProduct,
+      itemQty: (map['item_qty'] as num?)?.toInt(),
     );
   }
 }

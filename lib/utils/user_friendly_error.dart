@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 String userFriendlyErrorMessage(
@@ -7,6 +8,11 @@ String userFriendlyErrorMessage(
   String fallback = 'Something went wrong. Please try again.',
 }) {
   if (error is PostgrestException) {
+    // DEBUG: prints the real database error to the console (remove later).
+    debugPrint(
+      '[PostgrestException] code=${error.code} message=${error.message} '
+      'details=${error.details} hint=${error.hint}',
+    );
     return _databaseErrorMessage(error, fallback);
   }
   if (error is AuthException) {

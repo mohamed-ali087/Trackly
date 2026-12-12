@@ -42,7 +42,6 @@ SELECT
         ec.full_name,
         d.counterparty_entity_name,
         t.savings_vault,
-        t.note,
         c.name
     ) AS display_title,
     t.note

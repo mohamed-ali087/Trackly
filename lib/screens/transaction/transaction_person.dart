@@ -24,6 +24,7 @@ class _AddTransactionPersonScreenState
   final _fullNameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _productController = TextEditingController();
+  final _noteController = TextEditingController();
 
   bool _isTracklyUser = true;
   String? _selectedCategory;
@@ -48,21 +49,44 @@ class _AddTransactionPersonScreenState
     'Other',
   ];
 
+  String? _foundTracklyName;
+  bool _isCheckingUser = false;
+
   @override
   void initState() {
     super.initState();
     _amountController = TextEditingController(text: widget.initialAmount ?? '');
     _loadCustomCategories();
+    _usernameController.addListener(_onUsernameChanged);
   }
 
   @override
   void dispose() {
+    _usernameController.removeListener(_onUsernameChanged);
     _amountController.dispose();
     _usernameController.dispose();
     _fullNameController.dispose();
     _phoneController.dispose();
     _productController.dispose();
+    _noteController.dispose();
     super.dispose();
+  }
+
+  Future<void> _onUsernameChanged() async {
+    final query = _usernameController.text.trim();
+    if (query.isEmpty) {
+      if (mounted) setState(() => _foundTracklyName = null);
+      return;
+    }
+    setState(() => _isCheckingUser = true);
+    final user = await DatabaseService.lookupTracklyUser(query);
+    if (!mounted) return;
+    // Ignore stale results if the text changed while we were waiting.
+    if (_usernameController.text.trim() != query) return;
+    setState(() {
+      _foundTracklyName = user != null ? (user['full_name'] as String?) : null;
+      _isCheckingUser = false;
+    });
   }
 
   void _incrementItems() {
@@ -100,8 +124,15 @@ class _AddTransactionPersonScreenState
       return;
     }
 
+    // Tracking only: for Trackly users we record the verified full name when
+    // available, otherwise the username. No money is sent to them.
     final personName = _isTracklyUser
-        ? _usernameController.text.trim()
+        ? ((_foundTracklyName ?? '').trim().isNotEmpty
+              ? _foundTracklyName!.trim()
+              : _usernameController.text.trim().replaceFirst(
+                  RegExp(r'^@+'),
+                  '',
+                ))
         : _fullNameController.text.trim();
 
     setState(() => _isSubmitting = true);
@@ -117,6 +148,9 @@ class _AddTransactionPersonScreenState
             : null,
         productName: _productController.text.trim(),
         itemCount: _itemsCount,
+        note: _noteController.text.trim().isEmpty
+            ? null
+            : _noteController.text.trim(),
       );
 
       if (!mounted) return;
@@ -150,10 +184,13 @@ class _AddTransactionPersonScreenState
       final cats = await DatabaseService.getCategories();
       if (!mounted) return;
       setState(() {
+        // نشيل أي اسم مكرر أو موجود أصلًا في القايمة الثابتة،
+        // لأن الـ Dropdown بيرفض لو نفس القيمة اتكررت.
+        final taken = _categories.map((c) => c.toLowerCase()).toSet();
         _customCategories = cats
             .where(isUserCategory)
             .map((c) => c.name.trim())
-            .where((n) => n.isNotEmpty)
+            .where((n) => n.isNotEmpty && taken.add(n.toLowerCase()))
             .toList();
       });
     } catch (_) {
@@ -249,6 +286,46 @@ class _AddTransactionPersonScreenState
                             }
                             return null;
                           },
+                        ),
+                        if (_foundTracklyName != null) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 15,
+                                color: Color(0xFF1F8A4C),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Verified Name: $_foundTracklyName',
+                                style: const TextStyle(
+                                  color: Color(0xFF1F8A4C),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ] else if (_isCheckingUser) ...[
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Searching Trackly user...',
+                            style: TextStyle(
+                              color: _mutedText,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Tracking only — no money is sent to this user.',
+                          style: TextStyle(
+                            color: _mutedText,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                         const SizedBox(height: 14),
                       ],
@@ -445,6 +522,46 @@ class _AddTransactionPersonScreenState
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 14),
+                      RichText(
+                        text: const TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'Note ',
+                              style: TextStyle(
+                                color: _darkText,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            TextSpan(
+                              text: '(optional)',
+                              style: TextStyle(
+                                color: _mutedText,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _noteController,
+                        minLines: 2,
+                        maxLines: 4,
+                        maxLength: 200,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: TextInputAction.newline,
+                        style: const TextStyle(
+                          color: _darkText,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: 'Add a note (what was this for?)',
+                        ),
                       ),
                     ],
                   ),
@@ -704,6 +821,7 @@ class _AddTransactionPersonScreenState
 
   InputDecoration _inputDecoration({required String hint, Widget? prefixIcon}) {
     return InputDecoration(
+      counterText: '',
       hintText: hint,
       hintStyle: TextStyle(
         color: _mutedText.withValues(alpha: 0.7),
