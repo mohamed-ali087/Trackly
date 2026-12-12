@@ -109,7 +109,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
     }
   }
 
-  Future<void> _withdrawSavingsAmount(double amount) async {
+  Future<void> _withdrawSavingsAmount(double amount, {String? note}) async {
     if (amount <= 0 || amount > _totalSavings) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Amount exceeds current savings balance')),
@@ -120,7 +120,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
       await DatabaseService.addSavingsTransaction(
         amount: amount,
         isDeposit: false,
-        note: 'Withdrawal',
+        note: note ?? 'Withdrawal',
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -149,6 +149,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
   Future<void> _openAmountDialog({required bool isDeposit}) async {
     final controller = TextEditingController();
+    final noteController = TextEditingController();
     final result = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -162,20 +163,47 @@ class _SavingsScreenState extends State<SavingsScreen> {
             fontWeight: FontWeight.w800,
           ),
         ),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: 'Enter amount in EGP',
-            suffixText: 'EGP',
-            filled: true,
-            fillColor: _bgColor,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: _borderSoft),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: controller,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'Enter amount in EGP',
+                suffixText: 'EGP',
+                filled: true,
+                fillColor: _bgColor,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: _borderSoft),
+                ),
+              ),
             ),
-          ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: noteController,
+              maxLength: 100,
+              decoration: InputDecoration(
+                hintText: 'Note (optional)',
+                counterText: '',
+                prefixIcon: const Icon(
+                  Icons.sticky_note_2_outlined,
+                  size: 19,
+                  color: _mutedText,
+                ),
+                filled: true,
+                fillColor: _bgColor,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: _borderSoft),
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -201,10 +229,11 @@ class _SavingsScreenState extends State<SavingsScreen> {
     );
 
     if (result != null && result > 0) {
+      final note = noteController.text.trim();
       if (isDeposit) {
-        _addSavingsAmount(result, source: 'Custom Stash');
+        _addSavingsAmount(result, source: note.isEmpty ? 'Custom Stash' : note);
       } else {
-        _withdrawSavingsAmount(result);
+        _withdrawSavingsAmount(result, note: note.isEmpty ? null : note);
       }
     }
   }

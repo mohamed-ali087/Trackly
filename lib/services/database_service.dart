@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/category_model.dart';
 import '../models/debt_model.dart';
 import '../models/transaction_model.dart';
+import '../utils/egypt_time.dart';
 import 'supabase_service.dart';
 
 class DatabaseService {
@@ -108,7 +109,7 @@ class DatabaseService {
       'category_id': categoryId,
       'tx_type': 'income',
       'amount': amount,
-      'occurred_at': DateTime.now().toIso8601String(),
+      'occurred_at': DateTime.now().toUtc().toIso8601String(),
       'note': 'Initial account balance',
     });
   }
@@ -129,7 +130,7 @@ class DatabaseService {
       'category_id': categoryId,
       'tx_type': 'income',
       'amount': amount,
-      'occurred_at': DateTime.now().toIso8601String(),
+      'occurred_at': DateTime.now().toUtc().toIso8601String(),
       'note': cleanNote.isEmpty ? 'Funds added' : cleanNote,
     });
   }
@@ -256,60 +257,74 @@ class DatabaseService {
     };
   }
 
+  /// Allowed by the `merchants_merchant_type_check` constraint.
+  static const Set<String> _dbMerchantTypes = {
+    'supermarket',
+    'local_store',
+    'cafe',
+    'restaurant',
+    'gym',
+    'hospital',
+    'pharmacy',
+    'cinema',
+    'online_store',
+    'other',
+  };
+
+  /// Maps the labels shown in the merchant screen to the values the
+  /// database accepts.
+  static String _toDbMerchantType(String label) {
+    final raw = label.trim();
+    if (_dbMerchantTypes.contains(raw)) return raw;
+    return switch (raw) {
+      'Supermarket / Grocery' => 'supermarket',
+      'Restaurant / Cafe' => 'restaurant',
+      'Retail / Clothing' => 'local_store',
+      'Pharmacy / Health' => 'pharmacy',
+      'Electronics / Tech' => 'local_store',
+      'Fuel / Auto' => 'other',
+      _ => 'other',
+    };
+  }
+
   static Future<TransactionModel> addMerchantTransaction({
     required double amount,
     required String categoryName,
     required String merchantName,
     required String merchantType,
+    String? productName,
+    int itemCount = 1,
     String? note,
   }) async {
     final categoryId = await _getOrCreateCategory(
       name: categoryName,
       categoryType: 'expense',
     );
-    final inputType = merchantType.toLowerCase();
-    final databaseMerchantType = inputType.contains('supermarket')
-        ? 'supermarket'
-        : inputType.contains('restaurant') || inputType.contains('cafe')
-        ? 'restaurant'
-        : inputType.contains('retail') || inputType.contains('clothing')
-        ? 'local_store'
-        : inputType.contains('pharmacy')
-        ? 'pharmacy'
-        : inputType.contains('electronics')
-        ? 'online_store'
-        : 'other';
-
-    final merchRes = await _supabase
-        .from('merchants')
-        .select('merchant_id')
-        .eq('name', merchantName)
-        .eq('merchant_type', databaseMerchantType)
-        .maybeSingle();
-
-    int merchantId;
-    if (merchRes == null) {
-      final newMerch = await _supabase
-          .from('merchants')
-          .insert({'name': merchantName, 'merchant_type': databaseMerchantType})
-          .select('merchant_id')
-          .single();
-      merchantId = (newMerch['merchant_id'] as num).toInt();
-    } else {
-      merchantId = (merchRes['merchant_id'] as num).toInt();
+    final response = await _supabase.rpc(
+      'fn_add_transaction',
+      params: {
+        'p_amount': amount,
+        'p_category_id': categoryId,
+        'p_tx_type': 'expense',
+        'p_target_mode': 'merchant',
+        'p_merchant_type': _toDbMerchantType(merchantType),
+        'p_brand_name': merchantName,
+        'p_product_name': productName?.trim().isEmpty == true
+            ? null
+            : productName?.trim(),
+        'p_item_qty': itemCount,
+        'p_note': note,
+      },
+    );
+    if (response is! num) {
+      throw const AuthException(
+        'The database did not return the new transaction ID.',
+      );
     }
-
     final txRes = await _supabase
         .from('transactions')
-        .insert({
-          'user_id': _currentUserId,
-          'category_id': categoryId,
-          'tx_type': 'expense',
-          'merchant_id': merchantId,
-          'amount': amount,
-          'note': note,
-        })
         .select('*, merchants(name), categories(name)')
+        .eq('transaction_id', response.toInt())
         .single();
 
     return TransactionModel.fromMap(txRes);
@@ -365,10 +380,15 @@ class DatabaseService {
         'p_category_id': categoryId,
         'p_tx_type': 'expense',
         'p_target_mode': 'person',
-        'p_is_trackly_user': isTracklyUser,
-        'p_username': isTracklyUser ? normalizedPersonName : null,
-        'p_person_name': isTracklyUser ? null : normalizedPersonName,
-        'p_person_phone': isTracklyUser ? null : phone?.trim(),
+        // Tracking only: the person is always recorded as a plain name, even
+        // for Trackly users, so nothing is linked to / credited to their
+        // account. Only the sender's own balance is affected.
+        'p_is_trackly_user': false,
+        'p_username': null,
+        'p_person_name': normalizedPersonName,
+        'p_person_phone': (phone == null || phone.trim().isEmpty)
+            ? null
+            : phone.trim(),
         'p_product_name': productName?.trim().isEmpty == true
             ? null
             : productName?.trim(),
@@ -410,8 +430,8 @@ class DatabaseService {
 
     double total = 0.0;
     double monthlyAdded = 0.0;
-    final now = DateTime.now();
-    final startOfMonth = DateTime(now.year, now.month, 1);
+    final now = egyptNow();
+    final startOfMonth = egyptWallToUtc(DateTime(now.year, now.month, 1));
 
     final list = res as List;
 
@@ -503,7 +523,7 @@ class DatabaseService {
       throw const AuthException('Phone number must be 20 characters or fewer.');
     }
     if (dueDate != null) {
-      final today = DateTime.now();
+      final today = egyptNow();
       final normalizedDueDate = DateTime(
         dueDate.year,
         dueDate.month,
@@ -522,7 +542,7 @@ class DatabaseService {
         'p_direction': normalizedDirection,
         'p_counterparty_type': counterpartyType,
         'p_amount': amount,
-        'p_debt_date': DateTime.now().toIso8601String().split('T').first,
+        'p_debt_date': egyptNow().toIso8601String().split('T').first,
         'p_due_date': dueDate?.toIso8601String().split('T').first,
         'p_note': note,
         'p_username': counterpartyType == 'trackly_user'
@@ -565,7 +585,7 @@ class DatabaseService {
       'tx_type': 'debt_repayment',
       'debt_id': debtId,
       'amount': amount,
-      'occurred_at': DateTime.now().toIso8601String(),
+      'occurred_at': DateTime.now().toUtc().toIso8601String(),
       'note': 'Debt repayment',
     });
   }
@@ -654,6 +674,58 @@ class DatabaseService {
         .delete()
         .eq('debt_id', debtId)
         .eq('user_id', _currentUserId);
+  }
+
+  static Future<List<Map<String, dynamic>>> getDebtPayments(int debtId) async {
+    final res = await _supabase
+        .from('transactions')
+        .select('*')
+        .eq('debt_id', debtId)
+        .eq('user_id', _currentUserId)
+        .order('occurred_at', ascending: false);
+    return List<Map<String, dynamic>>.from(res as List);
+  }
+
+  static Future<Map<String, dynamic>> getTransactionExtras(
+    int transactionId,
+  ) async {
+    final res = await _supabase
+        .from('transactions')
+        .select(
+          '*, transaction_items(quantity, products(name)), external_contacts(full_name)',
+        )
+        .eq('transaction_id', transactionId)
+        .maybeSingle();
+    if (res == null) return {};
+    final items = res['transaction_items'] as List?;
+    String? product;
+    int? count;
+    if (items != null && items.isNotEmpty) {
+      final first = items.first as Map;
+      count = (first['quantity'] as num?)?.toInt();
+      product = (first['products'] as Map?)?['name'] as String?;
+    }
+    final person = (res['external_contacts'] as Map?)?['full_name'] as String?;
+    return {'product': product, 'count': count, 'person': person};
+  }
+
+  static Future<Map<String, dynamic>?> lookupTracklyUser(
+    String username,
+  ) async {
+    try {
+      final res = await _supabase.rpc(
+        'fn_lookup_trackly_user',
+        params: {
+          'p_username': username.trim().replaceFirst(RegExp(r'^@+'), ''),
+        },
+      );
+      if (res is List && res.isNotEmpty) {
+        return Map<String, dynamic>.from(res.first as Map);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ==========================================

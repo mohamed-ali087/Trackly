@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../models/debt_model.dart';
+import '../../utils/egypt_time.dart';
+import 'debts_details_screen.dart';
 import '../../services/database_service.dart';
 import '../../utils/user_friendly_error.dart';
 
@@ -117,7 +119,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
     final due = r.dueDate;
     if (due == null) return ('No due date', _mutedText);
     final days = DateUtils.dateOnly(due)
-        .difference(DateUtils.dateOnly(DateTime.now()))
+        .difference(DateUtils.dateOnly(egyptNow()))
         .inDays;
     final date = '${_two(due.day)}/${_two(due.month)}/${due.year}';
     if (days < 0) return ('Overdue ${-days}d • $date', _dangerText);
@@ -164,10 +166,34 @@ class _DebtsScreenState extends State<DebtsScreen> {
     final phoneCtrl = TextEditingController();
     final deadlineCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
     String? errorMessage;
     DateTime? pickedDueDate;
+    String? foundTracklyName;
+    bool isCheckingUser = false;
 
-    final created = await showModalBottomSheet<bool>(
+    void Function(VoidCallback)? setSheetStateFn;
+    usernameCtrl.addListener(() async {
+      final query = usernameCtrl.text.trim();
+      if (partyType == _CounterpartyType.person && isTracklyUser) {
+        if (query.isEmpty) {
+          setSheetStateFn?.call(() => foundTracklyName = null);
+          return;
+        }
+        setSheetStateFn?.call(() => isCheckingUser = true);
+        final user = await DatabaseService.lookupTracklyUser(query);
+        // Ignore stale results if the text changed while we were waiting.
+        if (usernameCtrl.text.trim() != query) return;
+        setSheetStateFn?.call(() {
+          foundTracklyName = user != null
+              ? (user['full_name'] as String?)
+              : null;
+          isCheckingUser = false;
+        });
+      }
+    });
+
+    final createdDebt = await showModalBottomSheet<DebtModel>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -177,6 +203,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            setSheetStateFn = setSheetState;
             final isInstitute = partyType == _CounterpartyType.institute;
             final effectiveDirection = isInstitute
                 ? _DebtDirection.borrow
@@ -324,6 +351,8 @@ class _DebtsScreenState extends State<DebtsScreen> {
                             activeTrackColor: _plumMid,
                             onChanged: (val) => setSheetState(() {
                               isTracklyUser = val;
+                              foundTracklyName = null;
+                              isCheckingUser = false;
                             }),
                           ),
                         ],
@@ -346,6 +375,40 @@ class _DebtsScreenState extends State<DebtsScreen> {
                             : Icons.person_outline_rounded,
                       ),
                     ),
+                    if (!isInstitute &&
+                        partyType == _CounterpartyType.person) ...[
+                      if (foundTracklyName != null) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.check_circle_rounded,
+                              size: 15,
+                              color: Color(0xFF1F8A4C),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Verified Name: $foundTracklyName',
+                              style: const TextStyle(
+                                color: Color(0xFF1F8A4C),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ] else if (isCheckingUser) ...[
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Searching Trackly user...',
+                          style: TextStyle(
+                            color: _mutedText,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ],
                     const SizedBox(height: 10),
                     if (!isInstitute) ...[
                       TextField(
@@ -368,7 +431,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                       readOnly: true,
                       showCursor: false,
                       onTap: () async {
-                        final now = DateTime.now();
+                        final now = egyptNow();
                         final picked = await showDatePicker(
                           context: ctx,
                           initialDate: pickedDueDate ?? now,
@@ -407,11 +470,26 @@ class _DebtsScreenState extends State<DebtsScreen> {
                     const SizedBox(height: 10),
                     TextField(
                       controller: amountCtrl,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       decoration: _inputDecoration(
                         label: 'Amount (EGP)',
                         hint: 'e.g. 1500',
                         icon: Icons.payments_outlined,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: noteCtrl,
+                      minLines: 1,
+                      maxLines: 3,
+                      maxLength: 200,
+                      keyboardType: TextInputType.multiline,
+                      decoration: _inputDecoration(
+                        label: 'Note (Optional)',
+                        hint: 'e.g. for rent, car repair...',
+                        icon: Icons.sticky_note_2_outlined,
                       ),
                     ),
                     if (errorMessage != null) ...[
@@ -432,7 +510,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                         onPressed: () async {
                           final username = usernameCtrl.text.trim();
                           final amount =
-                              int.tryParse(amountCtrl.text.trim()) ?? 0;
+                              double.tryParse(amountCtrl.text.trim()) ?? 0;
                           final dueDate = pickedDueDate;
                           if (username.isEmpty || amount <= 0) {
                             setSheetState(
@@ -446,7 +524,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                                 dueDate.year,
                                 dueDate.month,
                                 dueDate.day,
-                              ).isBefore(DateUtils.dateOnly(DateTime.now()))) {
+                              ).isBefore(DateUtils.dateOnly(egyptNow()))) {
                             setSheetState(
                               () => errorMessage =
                                   'Due date cannot be before today.',
@@ -463,7 +541,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                           final messenger = ScaffoldMessenger.of(context);
 
                           try {
-                            await DatabaseService.createDebt(
+                            var debt = await DatabaseService.createDebt(
                               counterpartyName: username,
                               direction: dirStr,
                               counterpartyType: isInstitute
@@ -471,14 +549,22 @@ class _DebtsScreenState extends State<DebtsScreen> {
                                   : isTracklyUser
                                   ? 'trackly_user'
                                   : 'external_person',
-                              amount: amount.toDouble(),
+                              amount: amount,
                               phone: phoneCtrl.text.trim().isEmpty
                                   ? null
                                   : phoneCtrl.text.trim(),
                               dueDate: dueDate,
-                              note: isInstitute ? 'Institution Loan' : null,
+                              note: noteCtrl.text.trim().isNotEmpty
+                                  ? noteCtrl.text.trim()
+                                  : (isInstitute ? 'Institution Loan' : null),
                             );
-                            navigator.pop(true);
+                            if ((debt.counterpartyName ?? '').trim().isEmpty &&
+                                (foundTracklyName ?? '').trim().isNotEmpty) {
+                              debt = debt.copyWith(
+                                counterpartyName: foundTracklyName!.trim(),
+                              );
+                            }
+                            navigator.pop(debt);
                           } catch (error) {
                             final message = userFriendlyErrorMessage(
                               error,
@@ -522,8 +608,21 @@ class _DebtsScreenState extends State<DebtsScreen> {
       },
     );
 
-    if (created == true) {
-      _loadDebtsData();
+    if (createdDebt != null) {
+      await _loadDebtsData();
+      if (!mounted) return;
+      // لو الـ view لسه مرجعتش الاسم بعد الـ reload، نحتفظ بالاسم الموثق في الذاكرة
+      if ((createdDebt.counterpartyName ?? '').trim().isNotEmpty) {
+        setState(() {
+          _dbDebts = _dbDebts.map((d) {
+            if (d.debtId == createdDebt.debtId &&
+                (d.counterpartyName ?? '').trim().isEmpty) {
+              return d.copyWith(counterpartyName: createdDebt.counterpartyName);
+            }
+            return d;
+          }).toList();
+        });
+      }
     }
   }
 
@@ -534,6 +633,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
     Widget? suffixIcon,
   }) {
     return InputDecoration(
+      counterText: '',
       labelText: label,
       hintText: hint,
       prefixIcon: Icon(icon, size: 20, color: _plumMid),
@@ -899,160 +999,169 @@ class _DebtsScreenState extends State<DebtsScreen> {
   Widget _buildDebtCard(DebtModel record) {
     final isBorrow = record.direction == 'i_owe';
     final isSettled = record.status == 'settled';
-    final title = record.counterpartyName ?? record.note ?? 'Debt Entry';
+    final title = (record.counterpartyName ?? '').trim().isNotEmpty
+        ? record.counterpartyName!.trim()
+        : 'Debt Entry';
     final due = _dueInfo(record);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _borderSoft),
-        boxShadow: [
-          BoxShadow(
-            color: _plumDark.withValues(alpha: 0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => DebtDetailsScreen(debt: record)),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: isBorrow ? _rosePill : _greenSoft,
-              shape: BoxShape.circle,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _borderSoft),
+          boxShadow: [
+            BoxShadow(
+              color: _plumDark.withValues(alpha: 0.03),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
-            child: Icon(
-              isBorrow ? Icons.south_west_rounded : Icons.north_east_rounded,
-              color: isBorrow ? _plumMid : _greenText,
-              size: 20,
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: isBorrow ? _rosePill : _greenSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isBorrow ? Icons.south_west_rounded : Icons.north_east_rounded,
+                color: isBorrow ? _plumMid : _greenText,
+                size: 20,
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        title,
-                        style: TextStyle(
-                          color: _plumDark,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          decoration: isSettled
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isBorrow ? _roseChip : _greenSoft,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        isBorrow ? 'I Owe' : 'Owed to Me',
-                        style: TextStyle(
-                          color: isBorrow ? _plumDeep : _greenText,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            color: _plumDark,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            decoration: isSettled
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Icon(Icons.event_rounded, size: 12, color: due.$2),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        due.$1,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: due.$2,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isBorrow ? _roseChip : _greenSoft,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          isBorrow ? 'I Owe' : 'Owed to Me',
+                          style: TextStyle(
+                            color: isBorrow ? _plumDeep : _greenText,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                if ((record.note ?? '').trim().isNotEmpty &&
-                    record.note != title) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    record.note!.trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: _mutedText, fontSize: 11),
+                    ],
                   ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Icon(Icons.event_rounded, size: 12, color: due.$2),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          due.$1,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: due.$2,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if ((record.note ?? '').trim().isNotEmpty &&
+                      record.note != title) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      record.note!.trim(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _mutedText, fontSize: 11),
+                    ),
+                  ],
                 ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 110),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '${_formatWhole(record.remainingAmount.toInt())} EGP',
+                      style: TextStyle(
+                        color: isSettled
+                            ? _mutedText
+                            : (isBorrow ? _dangerText : _greenText),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                InkWell(
+                  onTap: () => _toggleSettle(record),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSettled ? _greenSoft : _rosePill,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      isSettled ? 'Settled ✓' : 'Settle',
+                      style: TextStyle(
+                        color: isSettled ? _greenText : _plumDeep,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 110),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '${_formatWhole(record.remainingAmount.toInt())} EGP',
-                    style: TextStyle(
-                      color: isSettled
-                          ? _mutedText
-                          : (isBorrow ? _dangerText : _greenText),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              InkWell(
-                onTap: () => _toggleSettle(record),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSettled ? _greenSoft : _rosePill,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    isSettled ? 'Settled ✓' : 'Settle',
-                    style: TextStyle(
-                      color: isSettled ? _greenText : _plumDeep,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

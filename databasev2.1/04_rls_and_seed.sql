@@ -3,11 +3,6 @@
 -- @author: Trackly Team 
 -- version: 2.1
 -- ============================================================================
--- Run this in the Supabase SQL Editor AFTER:
---   1. 01_schema.sql
---   2. 02_auth_and_triggers.sql
---   3. 03_views_and_analytics.sql
---
 -- Best Practices Applied:
 --   * RLS enabled on every public table (default-deny for anon & authenticated)
 --   * Explicit role grants (anon revoked; authenticated granted least privilege)
@@ -66,10 +61,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.debts             TO authen
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.transactions      TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.transaction_items TO authenticated;
 
--- Shared catalogs: authenticated users can read & add new entries (no delete/edit)
-GRANT SELECT, INSERT ON TABLE public.brands          TO authenticated;
-GRANT SELECT, INSERT ON TABLE public.merchants       TO authenticated;
-GRANT SELECT, INSERT ON TABLE public.products        TO authenticated;
+-- Shared catalogs: authenticated users can read, add & update entries (UPSERT)
+GRANT SELECT, INSERT, UPDATE ON TABLE public.brands          TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.merchants       TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.products        TO authenticated;
 GRANT SELECT         ON TABLE public.public_holidays TO authenticated;
 
 -- Sequence usage for IDENTITY columns on INSERT
@@ -81,11 +76,12 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
 
 -- 4a. public.users (Insert is handled by auth trigger fn_handle_new_auth_user)
 DROP POLICY IF EXISTS "users_select_own" ON public.users;
-CREATE POLICY "users_select_own"
+DROP POLICY IF EXISTS "users_select_authenticated" ON public.users;
+CREATE POLICY "users_select_authenticated"
 ON public.users
 FOR SELECT
 TO authenticated
-USING ((SELECT auth.uid()) = user_id);
+USING (true);
 
 DROP POLICY IF EXISTS "users_update_own" ON public.users;
 CREATE POLICY "users_update_own"
@@ -227,6 +223,30 @@ CREATE POLICY "products_insert_authenticated"
 ON public.products
 FOR INSERT
 TO authenticated
+WITH CHECK (true);
+
+DROP POLICY IF EXISTS "brands_update_authenticated" ON public.brands;
+CREATE POLICY "brands_update_authenticated"
+ON public.brands
+FOR UPDATE
+TO authenticated
+USING (true)
+WITH CHECK (true);
+
+DROP POLICY IF EXISTS "merchants_update_authenticated" ON public.merchants;
+CREATE POLICY "merchants_update_authenticated"
+ON public.merchants
+FOR UPDATE
+TO authenticated
+USING (true)
+WITH CHECK (true);
+
+DROP POLICY IF EXISTS "products_update_authenticated" ON public.products;
+CREATE POLICY "products_update_authenticated"
+ON public.products
+FOR UPDATE
+TO authenticated
+USING (true)
 WITH CHECK (true);
 
 DROP POLICY IF EXISTS "holidays_select_authenticated" ON public.public_holidays;

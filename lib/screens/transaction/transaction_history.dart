@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../models/transaction_model.dart';
 import '../../services/database_service.dart';
 import '../../utils/category_style.dart';
+import '../../utils/egypt_time.dart';
+import 'transaction_details_screen.dart';
 import '../../utils/user_friendly_error.dart';
 
 class TransactionHistoryScreen extends StatefulWidget {
@@ -121,28 +123,19 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     if (_isAddedFunds(tx)) return 'Funds Added';
     return _clean(tx.merchantName) ??
         _clean(tx.counterpartyName) ??
-        _clean(tx.note) ??
         _clean(tx.categoryName) ??
         'Transaction';
   }
 
   String _resolveCategory(TransactionModel tx) {
     if (_isOpeningFunds(tx)) return 'Account setup';
-    if (_isAddedFunds(tx)) {
-      final note = (tx.note ?? '').trim();
-      if (note.isEmpty || note.toLowerCase() == 'funds added') return 'Top-Up';
-      return note;
-    }
+    if (_isAddedFunds(tx)) return 'Top-Up';
     return prettyCategory(tx.categoryName ?? 'General');
   }
 
-  /// Opening / added-funds rows are shown 2 hours earlier than stored.
-  DateTime _displayTime(TransactionModel tx) {
-    final t = tx.occurredAt.toLocal();
-    return (_isOpeningFunds(tx) || _isAddedFunds(tx))
-        ? t.subtract(const Duration(hours: 2))
-        : t;
-  }
+  /// Opening / added-funds rows use the stored local clock digits;
+  /// other transactions are shown in Egypt time.
+  DateTime _displayTime(TransactionModel tx) => toEgyptTime(tx.occurredAt);
 
   String? _clean(String? v) {
     final t = (v ?? '').trim();
@@ -165,8 +158,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   }
 
   String _groupLabelFor(DateTime value) {
-    final dt = value.toLocal();
-    final now = DateTime.now();
+    final dt = value; // already Egypt wall-clock time
+    final now = egyptNow();
     final todayStart = DateTime(now.year, now.month, now.day);
     final txDayStart = DateTime(dt.year, dt.month, dt.day);
     final diffDays = todayStart.difference(txDayStart).inDays;
@@ -194,7 +187,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   }
 
   String _formatDateTime(DateTime value) {
-    final dt = value.toLocal();
+    final dt = value; // already Egypt wall-clock time
     final day = dt.day.toString().padLeft(2, '0');
     final month = dt.month.toString().padLeft(2, '0');
     final hour = dt.hour.toString().padLeft(2, '0');
@@ -404,175 +397,189 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 10),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(18),
-                                      border: Border.all(color: _borderSoft),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: _plumDeep.withValues(
-                                            alpha: 0.03,
-                                          ),
-                                          blurRadius: 12,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                      ],
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            TransactionDetailsScreen(
+                                              transaction: tx,
+                                              displayTime: _displayTime(tx),
+                                            ),
+                                      ),
                                     ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        Container(
-                                          width: 44,
-                                          height: 44,
-                                          decoration: BoxDecoration(
-                                            color: style.bg,
-                                            shape: BoxShape.circle,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(color: _borderSoft),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: _plumDeep.withValues(
+                                              alpha: 0.03,
+                                            ),
+                                            blurRadius: 12,
+                                            offset: const Offset(0, 4),
                                           ),
-                                          child: Icon(
-                                            style.icon,
-                                            color: style.fg,
-                                            size: 20,
+                                        ],
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.center,
+                                        children: [
+                                          Container(
+                                            width: 44,
+                                            height: 44,
+                                            decoration: BoxDecoration(
+                                              color: style.bg,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: Icon(
+                                              style.icon,
+                                              color: style.fg,
+                                              size: 20,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Flexible(
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        name,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: _plumDark,
+                                                          fontSize: 14.5,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (badge != null) ...[
+                                                      const SizedBox(width: 6),
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 6,
+                                                              vertical: 2,
+                                                            ),
+                                                        decoration: BoxDecoration(
+                                                          color: badgeColor
+                                                              .withValues(
+                                                                alpha: 0.10,
+                                                              ),
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                6,
+                                                              ),
+                                                        ),
+                                                        child: Text(
+                                                          badge,
+                                                          style: TextStyle(
+                                                            fontSize: 9,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                            letterSpacing: 0.4,
+                                                            color: badgeColor,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Align(
+                                                  alignment:
+                                                      Alignment.centerLeft,
+                                                  child: Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 2,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: style.bg,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            8,
+                                                          ),
+                                                    ),
                                                     child: Text(
-                                                      name,
+                                                      category,
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
-                                                      style: const TextStyle(
+                                                      style: TextStyle(
+                                                        fontSize: 10.5,
                                                         fontWeight:
                                                             FontWeight.w700,
-                                                        color: _plumDark,
-                                                        fontSize: 14.5,
+                                                        color: style.fg,
                                                       ),
                                                     ),
                                                   ),
-                                                  if (badge != null) ...[
-                                                    const SizedBox(width: 6),
-                                                    Container(
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 6,
-                                                            vertical: 2,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: badgeColor
-                                                            .withValues(
-                                                              alpha: 0.10,
-                                                            ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              6,
-                                                            ),
-                                                      ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Row(
+                                                  children: [
+                                                    const Icon(
+                                                      Icons.schedule_rounded,
+                                                      size: 11,
+                                                      color: Color(0xFFA894A0),
+                                                    ),
+                                                    const SizedBox(width: 3),
+                                                    Flexible(
                                                       child: Text(
-                                                        badge,
-                                                        style: TextStyle(
-                                                          fontSize: 9,
+                                                        dateTimeStr,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 11,
+                                                          color: Color(
+                                                            0xFFA894A0,
+                                                          ),
                                                           fontWeight:
-                                                              FontWeight.w800,
-                                                          letterSpacing: 0.4,
-                                                          color: badgeColor,
+                                                              FontWeight.w500,
                                                         ),
                                                       ),
                                                     ),
                                                   ],
-                                                ],
-                                              ),
-                                              const SizedBox(height: 3),
-                                              Align(
-                                                alignment: Alignment.centerLeft,
-                                                child: Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 2,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: style.bg,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          8,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    category,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 10.5,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: style.fg,
-                                                    ),
-                                                  ),
                                                 ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Row(
-                                                children: [
-                                                  const Icon(
-                                                    Icons.schedule_rounded,
-                                                    size: 11,
-                                                    color: Color(0xFFA894A0),
-                                                  ),
-                                                  const SizedBox(width: 3),
-                                                  Flexible(
-                                                    child: Text(
-                                                      dateTimeStr,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontSize: 11,
-                                                        color: Color(
-                                                          0xFFA894A0,
-                                                        ),
-                                                        fontWeight:
-                                                            FontWeight.w500,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            maxWidth: 112,
-                                          ),
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            alignment: Alignment.centerRight,
-                                            child: Text(
-                                              '${isIncome ? '+' : '-'}${_formatNumber(tx.amount)} EGP',
-                                              maxLines: 1,
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 14,
-                                                color: isIncome
-                                                    ? _greenText
-                                                    : _plumDark,
+                                          const SizedBox(width: 8),
+                                          ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              maxWidth: 112,
+                                            ),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerRight,
+                                              child: Text(
+                                                '${isIncome ? '+' : '-'}${_formatNumber(tx.amount)} EGP',
+                                                maxLines: 1,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 14,
+                                                  color: isIncome
+                                                      ? _greenText
+                                                      : _plumDark,
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 );

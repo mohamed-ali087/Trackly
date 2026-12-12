@@ -22,6 +22,7 @@ class _AddTransactionMerchantScreenState
   late final TextEditingController _amountController;
   final _brandController = TextEditingController();
   final _productController = TextEditingController();
+  final _noteController = TextEditingController();
 
   String? _selectedMerchantType;
   String? _selectedCategory;
@@ -68,6 +69,7 @@ class _AddTransactionMerchantScreenState
     _amountController.dispose();
     _brandController.dispose();
     _productController.dispose();
+    _noteController.dispose();
     super.dispose();
   }
 
@@ -116,9 +118,11 @@ class _AddTransactionMerchantScreenState
             ? _brandController.text.trim()
             : (_selectedMerchantType ?? 'Store Merchant'),
         merchantType: _selectedMerchantType ?? 'Supermarket / Grocery',
-        note: _productController.text.trim().isNotEmpty
-            ? _productController.text.trim()
-            : null,
+        note: _noteController.text.trim().isEmpty
+            ? null
+            : _noteController.text.trim(),
+        productName: _productController.text.trim(),
+        itemCount: _itemsCount,
       );
 
       if (!mounted) return;
@@ -152,10 +156,13 @@ class _AddTransactionMerchantScreenState
       final cats = await DatabaseService.getCategories();
       if (!mounted) return;
       setState(() {
+        // نشيل أي اسم مكرر أو موجود أصلًا في القايمة الثابتة،
+        // لأن الـ Dropdown بيرفض لو نفس القيمة اتكررت.
+        final taken = _categories.map((c) => c.toLowerCase()).toSet();
         _customCategories = cats
             .where(isUserCategory)
             .map((c) => c.name.trim())
-            .where((n) => n.isNotEmpty)
+            .where((n) => n.isNotEmpty && taken.add(n.toLowerCase()))
             .toList();
       });
     } catch (_) {
@@ -448,6 +455,46 @@ class _AddTransactionMerchantScreenState
                           ),
                         ],
                       ),
+                      const SizedBox(height: 14),
+                      RichText(
+                        text: const TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'Note ',
+                              style: TextStyle(
+                                color: _darkText,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            TextSpan(
+                              text: '(optional)',
+                              style: TextStyle(
+                                color: _mutedText,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _noteController,
+                        minLines: 2,
+                        maxLines: 4,
+                        maxLength: 200,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: TextInputAction.newline,
+                        style: const TextStyle(
+                          color: _darkText,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: 'Add a note (what was this for?)',
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -683,6 +730,7 @@ class _AddTransactionMerchantScreenState
 
   InputDecoration _inputDecoration({required String hint, Widget? prefixIcon}) {
     return InputDecoration(
+      counterText: '',
       hintText: hint,
       hintStyle: TextStyle(
         color: _mutedText.withValues(alpha: 0.7),

@@ -13,7 +13,7 @@ SELECT
     available_balance, savings_balance
 FROM public.users;
 
--- 2. TRANSACTION HISTORY (Fixed! Includes income/outcome, signed_amount & display title)
+-- 2. TRANSACTION HISTORY 
 CREATE OR REPLACE VIEW public.vw_user_transaction_history AS
 SELECT
     t.transaction_id,
@@ -42,7 +42,6 @@ SELECT
         ec.full_name,
         d.counterparty_entity_name,
         t.savings_vault,
-        t.note,
         c.name
     ) AS display_title,
     t.note
@@ -53,7 +52,7 @@ LEFT JOIN public.users u2             ON u2.user_id = t.counterparty_user_id
 LEFT JOIN public.external_contacts ec ON ec.contact_id = t.counterparty_contact_id
 LEFT JOIN public.debts d              ON d.debt_id = t.debt_id;
 
--- 3. SAVINGS ACTIVITY VIEW (Powers Savings & Stash screen)
+-- 3. SAVINGS ACTIVITY VIEW 
 CREATE OR REPLACE VIEW public.vw_savings_activity AS
 SELECT
     t.transaction_id,
@@ -66,7 +65,7 @@ SELECT
 FROM public.transactions t
 WHERE t.tx_type IN ('savings_deposit', 'savings_withdraw');
 
--- 4. ACTIVE DEBTS VIEW (Resolves Trackly User / External Person / Bank-Merchant)
+-- 4. ACTIVE DEBTS VIEW 
 CREATE OR REPLACE VIEW public.vw_active_debts AS
 SELECT
     d.debt_id,

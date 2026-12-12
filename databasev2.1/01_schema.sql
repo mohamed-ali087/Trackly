@@ -4,7 +4,7 @@
 -- version: 2.1 
 -- ============================================================================
 
--- 1. USERS (1-to-1 with Supabase auth.users; NO password column here)
+-- 1. USERS (1-to-1 with Supabase auth.users; NO password column here to make sure it's protected by the Supabase )
 CREATE TABLE public.users (
     user_id           UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     username          VARCHAR(50)    NOT NULL UNIQUE,

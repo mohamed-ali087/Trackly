@@ -5,6 +5,7 @@ import '../../models/user_profile.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../utils/category_style.dart';
+import '../../utils/egypt_time.dart';
 import '../../utils/user_friendly_error.dart';
 import '../analytics/statistics_screen.dart';
 
@@ -128,17 +129,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return categoryStyleFor(
       tx.categoryName,
       merchant: tx.merchantName,
-      isIncome: tx.txType == 'income',
+      isIncome: tx.flowDirection == 'income',
     );
   }
 
-  /// Opening / added-funds rows are shown 2 hours earlier than stored.
-  DateTime _displayTime(TransactionModel tx) {
-    final t = tx.occurredAt.toLocal();
-    return (_isOpeningFunds(tx) || _isAddedFunds(tx))
-        ? t.subtract(const Duration(hours: 2))
-        : t;
-  }
+  /// نفس منطق الـ history: توقيت مصر دايمًا.
+  DateTime _displayTime(TransactionModel tx) => toEgyptTime(tx.occurredAt);
 
   String? _clean(String? v) {
     final t = (v ?? '').trim();
@@ -166,18 +162,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return _clean(tx.merchantName) ??
         _clean(tx.counterpartyName) ??
-        _clean(tx.note) ??
         _clean(tx.categoryName) ??
         'Transaction';
   }
 
   String _resolveActivityCategory(TransactionModel tx) {
     if (_isOpeningFunds(tx)) return 'Account setup';
-    if (_isAddedFunds(tx)) {
-      final note = (tx.note ?? '').trim();
-      if (note.isEmpty || note.toLowerCase() == 'funds added') return 'Top-Up';
-      return note;
-    }
+    if (_isAddedFunds(tx)) return 'Top-Up';
     return prettyCategory(tx.categoryName ?? 'General');
   }
 
@@ -348,8 +339,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   String _formatDateTime(DateTime value) {
-    var dt = value;
-    dt = dt.toLocal();
+    final dt = value; // already Egypt wall-clock time
     final day = dt.day.toString().padLeft(2, '0');
     final month = dt.month.toString().padLeft(2, '0');
     final hour = dt.hour.toString().padLeft(2, '0');
@@ -827,7 +817,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     _recentTransactions.length,
                                     (index) {
                                       final tx = _recentTransactions[index];
-                                      final isIncome = tx.txType == 'income';
+                                      final isIncome =
+                                          tx.flowDirection == 'income';
                                       final style = _styleFor(tx);
                                       final name = _resolveActivityTitle(tx);
                                       final category = _resolveActivityCategory(
