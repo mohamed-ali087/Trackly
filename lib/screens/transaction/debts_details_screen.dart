@@ -133,8 +133,9 @@ class _DebtDetailsScreenState extends State<DebtDetailsScreen> {
         .difference(DateUtils.dateOnly(egyptNow()))
         .inDays;
     final date = _date(due);
-    if (days < 0)
+    if (days < 0) {
       return (label: 'Overdue ${-days}d • $date', color: _dangerText);
+    }
     if (days == 0) return (label: 'Due today • $date', color: _dangerText);
     if (days <= 7) return (label: 'In $days days • $date', color: _amber);
     return (label: date, color: _plumDark);
