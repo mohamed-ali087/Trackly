@@ -8,6 +8,7 @@ import '../../utils/category_style.dart';
 import '../../utils/egypt_time.dart';
 import '../../utils/user_friendly_error.dart';
 import '../analytics/statistics_screen.dart';
+import '../transaction/transaction_details_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final bool embedInShell;
@@ -833,20 +834,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                                       return Column(
                                         children: [
-                                          _ActivityTile(
-                                            icon: style.icon,
-                                            iconBg: style.bg,
-                                            iconColor: style.fg,
-                                            name: name,
-                                            category: category,
-                                            categoryBg: style.bg,
-                                            categoryFg: style.fg,
-                                            date: dateStr,
-                                            badge: _badgeFor(tx),
-                                            badgeColor: _badgeColorFor(tx),
-                                            amount:
-                                                '${isIncome ? '+' : '-'}${_formatNumber(tx.amount)} EGP',
-                                            isIncome: isIncome,
+                                          GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) => TransactionDetailsScreen(
+                                                    transaction: tx,
+                                                    displayTime: _displayTime(tx),
+                                                  ),
+                                                ),
+                                              ).then((_) => _loadDashboardData());
+                                            },
+                                            child: _ActivityTile(
+                                              icon: style.icon,
+                                              iconBg: style.bg,
+                                              iconColor: style.fg,
+                                              name: name,
+                                              category: category,
+                                              categoryBg: style.bg,
+                                              categoryFg: style.fg,
+                                              date: dateStr,
+                                              badge: _badgeFor(tx),
+                                              badgeColor: _badgeColorFor(tx),
+                                              amount:
+                                                  '${isIncome ? '+' : '-'}${_formatNumber(tx.amount)} EGP',
+                                              isIncome: isIncome,
+                                            ),
                                           ),
                                           if (!isLast)
                                             const Divider(
