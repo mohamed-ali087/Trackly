@@ -169,15 +169,17 @@ cd trackly
 # Install Flutter packages
 flutter pub get
 
-# Launch with your Supabase credentials
-flutter run \
-  --dart-define=SUPABASE_URL=[https://your-project-id.supabase.co](https://your-project-id.supabase.co) \
-  --dart-define=SUPABASE_ANON_KEY=your-anon-key
+# Launch
+flutter run
 ```
 
 > **Demo Presenter Account:**  
 > Email: `omar@trackly.app` · Password: `Trackly@1234`
 
+### APK Build
+```bash
+flutter build apk --release --split-per-abi
+```
 ---
 
 ## Team Members
